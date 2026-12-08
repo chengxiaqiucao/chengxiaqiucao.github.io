@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>640 on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/640/</link><description>Recent content in 640 on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Mon, 07 Dec 2026 05:19:03 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/640/index.xml" rel="self" type="application/rss+xml"/><item><title>发布中，每个缺陷都会耗掉 640 小时的关卡</title><link>https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/</link><pubDate>Mon, 07 Dec 2026 05:19:03 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/cover.webp" alt="Featured image of post 发布中，每个缺陷都会耗掉 640 小时的关卡" />&lt;p>有人接手过一个零售平台的交付，那平台每次上生产前都要跑一道人工 &lt;code>QA&lt;/code> 签字。签字的等待时间中位数是 8 小时，一个季度跑了 160 次。三个月里，光等就往交付里加了 1280 小时。&lt;/p>
+&lt;p>同一个季度，这道关卡抓到了两个缺陷，而它们此前在流水线的任何环节都没被发现过。算下来，每个缺陷耗掉 640 小时的等待。&lt;/p>
+&lt;p>从来没人算过这笔账。粗心并不是原因，那套理解流水线运行方式的框架里，从没有人问过这个问题。这道关卡是 18 个月前一次糟糕发布之后加上的。说它有主人，是有人在执行它；说它没主人，是没有人负责回答这道关卡还值不值得做。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_71f1474c57295e82.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_7955cb1facca3d04.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_71f1474c57295e82.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜一道签字关卡，中位等待 8 小时&lt;/p>
+&lt;h2 id="流水线只会长不会缩">流水线只会长，不会缩
+&lt;/h2>&lt;p>流水线里每一环，都是某个讲求实际的人、出于当时站得住脚的理由加上的。通常是出过一次事故：东西坏了，复盘问怎么才能早点发现，于是一条检查被加了进来。这是健康的反射。问题在反方向，从来没有什么东西会触发一次审查并移除某个环节。&lt;/p>
+&lt;p>这种不对称关乎责任，不关乎工程。加一条检查，你能指着一件具体的事作为理由；移除一条，等于你要论证这种缺席是安全的。接下来半年只要出任何问题，你就是那个移掉检查的人。从来没人会因为一道关卡悄悄每次耗 8 小时、什么也没抓到而被追责。&lt;/p>
+&lt;p>于是流水线只会膨胀，时长单调上升。你问一个团队流水线成本多少，得到的是算力数字；你问第七步是干什么的，得到的是一段历史。&lt;/p>
+&lt;p>缺的那块，是逐关卡核算。团队把流水线当成整体来量，这能告诉你慢，却告诉不了你该砍哪一段。更没有把每个关卡和各自抓到的东西对照，而这是唯一能支撑决定的比较。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_ecdae08b4e8dbb34.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_a856b30008643630.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_ecdae08b4e8dbb34.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜每个 gate 记假设、成本、边际捕获与抖动&lt;/p>
+&lt;h2 id="关卡台账">关卡台账
+&lt;/h2>&lt;p>关卡，是任何能让变更到不了生产的东西：编译步骤、测试套件、安全扫描、审批、变更单、签字。人工步骤也算，而且通常是最贵的那些。&lt;/p>
+&lt;p>台账一个关卡一行，五个字段。&lt;/p>
+&lt;p>&lt;strong>假设&lt;/strong>：这道关卡要抓的那个具体失败模式，写成一句话。不是&lt;strong>质量&lt;/strong>或&lt;strong>安全&lt;/strong>，而是拦住支付服务契约的破坏性变更。一道说不出假设的关卡无法被评估，实际上这种关卡往往是在一次如今没人记得的事故之后加的。&lt;/p>
+&lt;p>&lt;strong>成本&lt;/strong>：每次变更增加的中位墙钟分钟数，加上算力。要墙钟时间，不是 &lt;code>CPU&lt;/code> 时间。一个变更等人 8 小时，成本就是 8 小时。&lt;/p>
+&lt;p>&lt;strong>边际捕获&lt;/strong>：这段时间里，这道关卡抓到的、更早的关卡没抓过的真实缺陷数。这是干活的字段，也是团队最容易搞错的。&lt;/p>
+&lt;p>&lt;strong>抖动率&lt;/strong>（&lt;code>flake rate&lt;/code>）：因为和被测变更无关的原因而失败的运行占比。&lt;/p>
+&lt;p>&lt;strong>责任人&lt;/strong>：一个会在审查时为这道关卡辩护的具名的人。不是团队，是一个人。&lt;/p>
+&lt;h2 id="为什么看边际捕获而不只是失败次数">为什么看边际捕获，而不只是失败次数
+&lt;/h2>&lt;p>多数团队如果量点什么，量的是关卡失败的频率。这个数字几乎没用，因为失败次数把关卡发现的每个 bug 都算进去，包括那些更便宜、更早的环节已经标出来的。&lt;/p>
+&lt;p>如果你的契约测试（&lt;code>contract testing&lt;/code>）在第 3 分钟抓到一个破坏性的 API 变更，端到端（&lt;code>end-to-end&lt;/code>）套件在第 40 分钟抓到同一个问题，后一个套件不该记一功。那个 bug 已经被拦下了。删掉那套端到端，对那次发布什么都不会改变。&lt;/p>
+&lt;p>边际捕获问的是另一个问题：如果这道关卡不存在，会有什么流到生产。由于这是唯一能支撑留还是不留的问题，实际效果很大：贵的、靠后的关卡，在数原始失败次数时显得很有价值，数边际捕获时就站不住脚，因为这类关卡抓到的大多已经被抓过一遍。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_368013bb3a59a92.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_b7e802ae6f03357.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_368013bb3a59a92.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜1280 小时只抓到 2 个 bug，每个 640 小时&lt;/p>
+&lt;h2 id="一张填满的台账">一张填满的台账
+&lt;/h2>&lt;p>那个零售平台一个季度的流水线：约 400 个 &lt;code>PR&lt;/code> 合并，160 次布署到生产。合并前的关卡按 PR 跑，之后的按部署跑。&lt;/p>
+&lt;p>每次捕获耗时是这道关卡一个季度里加的总延迟，除以这道关卡的边际捕获数。各行按每次捕获成本排序，这不是任何人体验流水线的方式，却正是你该决定砍谁的方式。&lt;/p>
+&lt;p>跨度有四个数量级。编译步骤每个捕获的 bug 耗 24 分钟，人工签字耗 640 小时。由于两者躺在同一条流水线里，在有人做出这张表之前，两者都只是“流程”。&lt;/p>
+&lt;h2 id="这张表说明的三件事">这张表说明的三件事
+&lt;/h2>&lt;p>&lt;strong>昂贵的中间段。&lt;/strong> 端到端套件加人工签字，每次部署加在一起超过 8 个半小时，整个季度两者一共抓到 3 个缺陷。金丝雀（&lt;code>canary&lt;/code>）关卡加 12 分钟，抓到 5 个。这个模式值得记进脑子：团队在能买到的最贵的地方购买信心，而最便宜、最诚实的地方没被用够。生产是唯一真正代表生产的环境。带一小片真实流量的金丝雀，能发现带合成数据、配置已经漂移的预发布环境在结构上发现不了的东西。这不是主张“用生产测试代替测试”，而是提醒你：预发布环境只是生产的一个模型，模型要花钱维护，而这里付了两次，一次在基础设施上，一次在每次部署 8 个半小时上。&lt;/p>
+&lt;p>&lt;strong>什么也没抓到的控制。&lt;/strong> 变更顾问委员会（&lt;code>change advisory board&lt;/code>）评审了 160 次部署，抓到 0 个。不是小数，是零。错误的结论是删掉这道控制，它可能为满足审计义务而存在，删了会在下次审计制造真问题。对的结论是：它不是工程控制，不该再按工程控制的方式运行。审计员要的是“变更经过评审和授权”的证据。流水线能自动生成这种证据，一份谁在何时批准了什么的签名记录，而且比开会更强，因为事后无法重构。义务保住了，每次变更中位 19 小时的延迟消失了。&lt;/p>
+&lt;p>&lt;strong>把所有人训练成忽略关卡的那道关卡。&lt;/strong> 端到端套件 11.6% 的运行因为和变更无关的原因失败。一个季度下来大约 19 次假失败，对 1 次真捕获。这个套件变红时，每 20 次结果里有 19 次是噪声。于是工程师重跑，而且他们重跑是对的：一百次里有九十八次重跑就过了。但一道靠重跑到通过才放行的关卡，其实什么也没拦，只是加时间。而且习惯会蔓延：重跑了几周抖动套件之后，“红了就重试”变成反射，被用到单元测试上，而单元测试老实说只有 1.4% 的失败率。一道不可靠的关卡，悄悄降低了这道关卡周围每一道可靠关卡的信誉。&lt;/p>
+&lt;p>这也是为什么设一个固定的抖动阈值是错的。一道关卡值得拿来阻塞，只有当红灯是真问题的概率高于噪声，也就是这道关卡的抖动率必须低于自身的真实失败率。对这个套件（大约 0.6% 的运行才真抓到东西）来说，抖动率得降到 0.6% 以下，一次失败才勉强算个抛硬币。降到 2% 差得远。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_1042c452973cc017.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_b180b4eaffbfd57.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_1042c452973cc017.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜七种判决里，删除只是其中一种&lt;/p>
+&lt;h2 id="删除不是唯一的判决">删除不是唯一的判决
+&lt;/h2>&lt;p>每道关卡在审查时得到七种判决之一，多数价值来自中间五种，而不是删除。放到那张表上：静态安全分析改成每晚跑；端到端套件砍成冒烟（&lt;code>smoke&lt;/code>）子集；人工签字移除；顾问委员会换成自动生成的变更记录；唯一在规模上抓到东西的金丝雀关卡，扩展到更多服务。注意这五个改动里有四个让流水线更快，却没有移除任何真实的检测能力，因为那些检测本来就不在。&lt;/p>
+&lt;h2 id="四种反对意见">四种反对意见
+&lt;/h2>&lt;p>“不知道一道关卡防住了什么就不能删。”这恰恰是该建台账的理由。一道防住什么说不出、量不出的关卡，之所以留着，只是因为没人找到删它的理由。而且移除是可逆的：一个下午就能恢复一道环节，这比这些团队每天上线的大多数改动都更安全。&lt;/p>
+&lt;p>“审计员要求这么做。”跟审计员确认，别跟机构记忆确认。那个要求几乎总是针对某种属性要有证据，比如变更经过作者以外的人评审。一份自动、签名、不可篡改的记录，比一个人工步骤加审计前一周拍的截图更有说服力。义务留下，满足方式换掉。&lt;/p>
+&lt;p>“移除检查就是制造事故。”可能。所以要先量，砍的时候盯着安全指标。如果变更失败率或恢复时间变差，就把关卡放回去。你实际做的，是用证据替换“哪些关卡在保护你”的信念，而多数流水线里，证据说保护集中在少数几个便宜的早期检查上。&lt;/p>
+&lt;p>“没时间跟踪这些。”多数数据已经在 &lt;code>CI&lt;/code> 的运行历史里。每次运行成本和运行次数是导得出的。抖动率要花点工夫：你得识别同一提交的、没改代码就通过的重跑。边际捕获是人工的部分，诚实的起步办法是，没人跟踪的关卡就把那栏空着。空白本身就是发现：如果没人知道一道关卡到底抓过什么，你已经了解到关于这道关卡的重要事情。&lt;/p>
+&lt;h2 id="怎么在不搞砸的情况下推行">怎么在不搞砸的情况下推行
+&lt;/h2>&lt;p>顺序比速度重要。在能测量之前就砍是鲁莽；在移除浪费之前先加能力，只是让贵的流水线更贵。&lt;/p>
+&lt;p>把每道关卡列出来。关起门两小时，把人工步骤、审批、变更单都算上。团队经常会找到在场的没人能解释的环节，这本身就是第一个结果。&lt;/p>
+&lt;p>给每个关卡一个责任人和一条假设。责任人是会为它辩护的人。写假设这一步，好几道关卡会悄悄露馅，因为没人说得清这道关卡抓的是哪种失败。&lt;/p>
+&lt;p>量一个季度。什么也别改。你要一条基线，而在你同时改动东西时取到的基线不是基线。&lt;/p>
+&lt;p>审查，下判决。从每次捕获成本最高的开始，时间都在那儿。&lt;/p>
+&lt;p>每周盯安全指标。变更失败率和恢复时间。事先约定好各自能变动多少就撤销改动，并把撤销当成发现，而不是失败。&lt;/p>
+&lt;p>每季度重复。连续两次审查什么也没抓到的关卡，就去掉，除非有证据义务要保留。&lt;/p>
+&lt;p>那个测量的季度，正是人想跳过的一段。别跳。即然跳过这一段，第一个反对移除的人就默认赢了争论，因为讨论又退回到意见之争。&lt;/p>
+&lt;h2 id="为什么这件事值得先做">为什么这件事值得先做
+&lt;/h2>&lt;p>背后有个更大的论证：流水线该从业务真正需要的东西推导出来，而不是从别处管用过的做法拼起来。那个论证要花点时间才能讲清。&lt;/p>
+&lt;p>台账不需要这些。它就是一张表，花一个季度填，一个下午处理。这张表把交付工程里最常见的对话，信哪道关卡、恨哪道关卡，换成算术。多数建了台账的团队会发现同一件事：流水线时长里有三分之一以上，待在没有已证明产出的控制里，而最便宜的关卡几乎扛下了所有捕获。&lt;/p>
+&lt;p>不数，你永远不会知道。&lt;/p></description></item></channel></rss>

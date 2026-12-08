@@ -1,0 +1,380 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>测试设计 on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/%E6%B5%8B%E8%AF%95%E8%AE%BE%E8%AE%A1/</link><description>Recent content in 测试设计 on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Fri, 04 Dec 2026 04:10:00 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/%E6%B5%8B%E8%AF%95%E8%AE%BE%E8%AE%A1/index.xml" rel="self" type="application/rss+xml"/><item><title>测试设计，如何用更少用例覆盖更多测试？</title><link>https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/</link><pubDate>Fri, 04 Dec 2026 04:10:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/cover.webp" alt="Featured image of post 测试设计，如何用更少用例覆盖更多测试？" />&lt;p>一个文本字段能装下的输入，多到一辈子也测不完。卡号字段要 16 位数字，把每个可能值都试一遍，试到宇宙热寂也试不完。穷尽测试从来不可能，预算和工具都改变不了这一点。&lt;/p>
+&lt;p>即然穷尽不可能，就不是测全部，而是测聪明。少量挑得好的用例，胜过一个千条随机用例堆出来的集合。测试设计技术干的就是“挑哪几个”：把大到无法覆盖的行为空间，缩成几条仍能抓到关键 bug 的用例。&lt;/p>
+&lt;p>每一种技术底下都藏着两个问题。功能做了它该做的事吗？它有没有只做那件事，别的一概不动？多数测试套件只问前一个，后一个几乎不问，一整类 bug 就这么走过去了。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig1_hu_467c0bd0dc4b049c.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig1_hu_b75b3972b67aa9ee.webp 480w, https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig1_hu_467c0bd0dc4b049c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜等价类把行为相同的输入放一组&lt;/p>
+&lt;h2 id="等价类划分把行为相同的输入放一组">等价类划分：把行为相同的输入放一组
+&lt;/h2>&lt;p>思路很简单：把可能的输入分成若干组，系统对待同组里的每个值都一样。每组取一个值测；它过了，就认为整组都过，因为代码对它们做的是同一件事。&lt;/p>
+&lt;p>要测一个 6 到 15 字符的用户名字段。系统应该区别对待的只有三组：少于 6 字符（无效）、6 到 15 字符（有效）、多于 15 字符（无效）。不必再测 7 字符、8 字符、9 字符，它们都在有效组里。三组三个用例，替代十几个甚至五十几个。&lt;/p>
+&lt;p>问题在于，等价类划分恰好错过 bug 最爱待的地方。差一错误、本该写 &lt;code>&amp;lt;=&lt;/code> 却写了 &lt;code>&amp;lt;&lt;/code>、长度统计错位，全躲在分区边缘，取中间值会直接飞过去。所以下一种技术必须和它配对。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig2_hu_33e30bb4635e6822.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig2_hu_c6500600e6ccfa1a.webp 480w, https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig2_hu_33e30bb4635e6822.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜缺陷在边界上扎堆&lt;/p>
+&lt;h2 id="边界值分析缺陷在边上扎堆">边界值分析：缺陷在边上扎堆
+&lt;/h2>&lt;p>缺陷喜欢聚在边界：最小值、最大值，以及它们各自两侧一步。边界值分析说的是，别测分区里舒服的中间，测它的边。&lt;/p>
+&lt;p>还是 6 到 15 字符的用户名，边界是 6 和 15，于是测：5（无效）、6（有效）、7（有效）、14（有效）、15（有效）、16（无效）。需求写的是“6 或以上”，代码写成“大于 6”，中间值永远发现不了，边界第一次就抓到。&lt;/p>
+&lt;p>最难看的一处边界 bug 出在购物车金额上。某零售平台的促销引擎按档位打折：花到某个数是一档，再多一档。每个 bug 都长在线上——刚好到档位时，购物车返回的是低档折扣，而规则说高档已经生效。一个 &lt;code>&amp;gt;&lt;/code> 该写成 &lt;code>&amp;gt;=&lt;/code>，差了一分钱。刚好花到门槛的顾客拿到比承诺更少的优惠，测线上面或线下面都看不见。现在遇到任何由门槛触发的逻辑，先测线上、线下一分、线上一分，再考虑中间。&lt;/p>
+&lt;p>等价类告诉你区间行为对，边界值告诉你边对。两个一起跑，失败时才知道是只有边坏了还是整组都坏了。&lt;/p>
+&lt;h2 id="判定表输出由条件组合决定">判定表：输出由条件组合决定
+&lt;/h2>&lt;p>有些行为不是由一个输入决定的，而是由几个条件一起决定，规则之间的矛盾就藏在这些组合里。判定表把每种组合铺在网格里，一个都漏不掉。&lt;/p>
+&lt;p>举个虚构应用的例子：订单超过 30 美元免运费，或者客户是会员也免运费。两个条件，四种组合：不过金额且非会员不免；不过金额但是会员免；过金额非会员免；两者都满足免。用例自己就写出来了，一眼看得出覆盖了全部组合。&lt;/p>
+&lt;p>真正价值出现在加第三个条件的时候。假设有有效优惠码也免运费，四行立刻变成八行，组合爆炸变得无法忽视。铺开之后，一张表逼出 refinement 里没人问过的问题：非会员、金额不到 30、又用了一张过期优惠码，会怎样？第一行但优惠码无效时，“不免运费”真就是想要的答案吗，还是过期码该有自己的提示？那一行既是用例，多半也是团队早该开的一次会。&lt;/p>
+&lt;p>每加一个条件，行数大致翻倍。条件彼此独立到表格读不动时，就该换 pairwise。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig3_hu_f558aeed08365356.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig3_hu_13217aa818de3394.webp 480w, https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig3_hu_f558aeed08365356.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜顺序决定同一个动作是否合法&lt;/p>
+&lt;h2 id="状态转换顺序决定同一个动作合不合法">状态转换：顺序决定同一个动作合不合法
+&lt;/h2>&lt;p>有些 bug 只因为你怎么走到当前状态，跟当前状态本身无关。账号会经历活跃、登录失败多次后锁定、重置后重新活跃。同一个动作在一个状态合法，在另一个状态被禁止。状态转换测试围绕状态和推动状态迁移的事件设计用例。&lt;/p>
+&lt;p>画状态图就完成了一半工作，因为缺失的箭头会显出来。被停用的账号能重置吗？已锁定账号再失败三次要做什么？每条箭头是一个有效用例，每条故意没画的箭头是一个负向用例：去触发那个不该允许的事件，确认系统拒绝。后一类正是团队忘得最干净的，也是靠近安全问题的那类 bug。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig4_hu_a53f2bbd043f9be2.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig4_hu_58745989638354cf.webp 480w, https://chengxiaqiucao.github.io/post/184-w04-test-design-techniques/w04-fig4_hu_a53f2bbd043f9be2.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜组合爆炸时保住两两交互&lt;/p>
+&lt;h2 id="pairwise组合爆炸时保住两两交互">pairwise：组合爆炸时保住两两交互
+&lt;/h2>&lt;p>确实有很多输入同时存在。假设一个应用跑在 4 种浏览器、3 种设备、3 档套餐、2 种货币上，全组合是 4×3×3×2＝72 个用例。没几个团队有这个时间，而且大多数组合说不出新东西。&lt;/p>
+&lt;p>pairwise 依据的是一个有用的观察：多数缺陷来自单因子或两个因子的交互，很少来自罕见的四路组合。于是不覆盖全部组合，只保证每一对值至少出现一次。72 个塌到大约十几个，同时仍练到每个两两交互。&lt;code>PICT&lt;/code> 或 &lt;code>AllPairs&lt;/code> 这类工具能从因子列表直接生成集合，不用手算。&lt;/p>
+&lt;p>代价要讲明白：pairwise 假定要找的 bug 不是三路交互。通常成立。不成立、而且知道某三个值的组合风险高时，手工把它加回来。它是起点，不是保证。&lt;/p>
+&lt;h2 id="负向测试还要确认什么没被改动">负向测试：还要确认什么没被改动
+&lt;/h2>&lt;p>前面五种技术问的都是“功能做了该做的吗”。还有一半问题抓到的 bug 一样多：它有没有只做该做的，别的一律拒绝？&lt;/p>
+&lt;p>一半是无效输入和禁止动作：16 字符的用户名该被拒、超出余额的取款、停用账号上的密码重置。边界表和状态图里已经见过，现在把它做成习惯：每条规则都写一条破规则的用例，确认系统明确说“不”，且不丢数据、不崩掉。&lt;/p>
+&lt;p>另一半更容易忘，也更危险。测改变时，几乎所有人确认改的东西变了，几乎没人确认其他东西没变。管理员改了某位客户的账单地址，测试会断言新地址存上了；很少检查别的客户地址有没有跟着动、套餐档位、支付方式、发票历史是不是原封不动、审计日志记的是一次变更还是五十次。丑陋版本是一条更新悄悄写到了每一条记录，而只测 happy path 的套件会直接放行。AI 把这个老错误又带回来了一轮：生成的测试断言 happy path，几乎从不断言副作用不存在。&lt;/p>
+&lt;p>任何改数据的用例都分两半设计：确认预期变化发生，确认其余一切保持原样。手工测试扫一眼周边记录通常够；自动化测试可以精确断言。&lt;/p>
+&lt;h2 id="什么时候用哪种">什么时候用哪种
+&lt;/h2>&lt;p>不必把所有技术都套在每个功能上。看功能长什么样，再挑对应那种：有范围限制的单输入（长度、金额、年龄），等价类加边界值一起上；输出取决于条件组合，用判定表；行为随事件顺序或状态变，用状态转换；独立输入多到组合爆炸，用 pairwise；该被拒绝的行为或该保持不动的数据，用负向与副作用测试；需求里压根没写的行为，这些都不用——去做探索性测试。&lt;/p>
+&lt;p>最后一行很重要。这些技术之所以强，正因为系统；这也是它们的盲区：它们覆盖的是需求描述过的东西。没人指定过的 bug、真实用户的怪异行为、干净界面背后藏着的数据问题，一条都找不到。探索性测试是并行的另一门手艺，不是替代。&lt;/p>
+&lt;p>AI 在这项工作里有明确位置。把字段定义交给它，等价类和边界值很快就能起稿，“最大值再加一”这种下午四点人会漏的用例它很少忘；给一组条件，判定表不会少行；给因子列表，pairwise 集合也能生成。这些都是该交给它的重复组合工作，省下人做要紧的部分。&lt;/p>
+&lt;p>它做不了的是判断。它不知道哪行优惠码是业务真正会吵起来的，不知道停用账号重置因为用户构成而是高风险路径，也不知道某个三路组合明知 pairwise 丢了也要加回来。不知道哪条边界承重、哪条无关紧要。让它起草用例，人来读、删噪、补上看不见的风险，并对结果负责。技术给覆盖，人给优先级，也对上线负责。&lt;/p>
+&lt;p>从手上正在测的功能里挑一个字段，划等价类、列边界、写用例。大概率会发现之前测的三个值其实是同一个用例，而真正会在边上炸的那个从来没测过。布署用例之前先做这件事，第一个字段就能回本。&lt;/p></description></item><item><title>性能测试不止RPS：四类场景的负载设计</title><link>https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/</link><pubDate>Tue, 01 Dec 2026 09:49:34 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/cover.webp" alt="Featured image of post 性能测试不止RPS：四类场景的负载设计" />&lt;p>一张压测报表上有几千个虚拟用户、很高的请求速率和健康的平均延迟。真正难问的是：这个结果能让我们决定什么？&lt;/p>
+&lt;p>给一个流媒体后端做负载测试时，有人手上是四个不同的问题：一场定时活动带来的峰值、长生命周期的观看会话、详情页读路径重构、以及推测式预取。它们需要不同的负载模型和不同的成功定义。活动入场高峰不等于持续会话流量；首屏变快不等于后端活变少；预取带来的改善不把它多发出来的请求算进去就不完整。&lt;/p>
+&lt;p>工具用的是 &lt;code>Locust&lt;/code>，账号、认证和请求 utilities 都复用现成的。重点在工具之外：复现哪种行为、在哪里量、什么证据能支撑一个决定。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig1_hu_c7863728772b3d4e.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig1_hu_36128edd2da1655c.webp 480w, https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig1_hu_c7863728772b3d4e.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜并发人数不等于后端实际压力&lt;/p>
+&lt;h2 id="人数不等于后端压力">人数不等于后端压力
+&lt;/h2>&lt;p>同样数量的用户，给后端造成的压力可以非常不同。打开首页的用户产生导航和元数据请求；进入观看会话的用户产生认证与会话初始化工作；已经在看的用户周期性发会话控制请求。请求速率相同，成本也可能不同：一批请求反复读热门缓存数据，另一批碰到的是大量未缓存记录。请求顺序、节奏和数据热度都在改变结果。&lt;/p>
+&lt;p>所以起点不是“加多少用户”，而是“这些用户会让后端做哪些事”。用参考请求模式和使用信息塑造旅程，再核对生成的 endpoint mix 与吞吐。任务权重只是模型的输入，不是证据——它证明不了实际请求分布就是想要的那个。&lt;/p>
+&lt;p>写脚本前先有一张决策框架：目标（这次测试要支撑什么决定）、负载模型（哪些用户动作产生相关的工作）、测试设计（顺序、节奏、依赖和流量变化怎么复现）、度量与验收（什么算可接受，什么让结果不够用）、工程决定（接下来批准、优化、排查还是监控什么）。每个重要指标都对应一个问题，报告就不会变成“把数字做到最大”的练习。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig2_hu_c46775b4f7abf570.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig2_hu_fabc4ede0e5e36e3.webp 480w, https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig2_hu_c46775b4f7abf570.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜峰值要建模的是行为与路径变化&lt;/p>
+&lt;h2 id="峰值要建模的是行为变化">峰值要建模的是行为变化
+&lt;/h2>&lt;p>活动峰值场景的目标是：看活动从普通浏览转向入场时，后端怎么被压。这里分基线和峰值两段，用带权重的旅程和受控爬坡。活动相关旅程包含导航和会话进入，不是直接跳到最后一个 endpoint。这一点要紧，因为峰值改变的不只是流量多少，还有流量落在哪些路径上。把每个任务等比放大，恰好会漏掉这种构成变化。&lt;/p>
+&lt;p>可选浏览做成可配置。浏览太多会主导数据库压力，把活动入场测试变成目录导航测试；浏览太少又抹掉了用户入场前的真实动作。保留足够的旅程去触发依赖，同时压掉可能淹没问题的无关活动。用户数、启动速率、endpoint mix、实际吞吐和资源压力被当成彼此独立的维度。测试要揭示的是建模后的峰值把压力放在哪里，而不是负载生成器有没有摸到目标数字。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig3_hu_7ce92e935b8ee264.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig3_hu_e49986324e40d245.webp 480w, https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig3_hu_7ce92e935b8ee264.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜读路径重构要看首屏关键路径&lt;/p>
+&lt;h2 id="长会话要测进入之后">长会话要测进入之后
+&lt;/h2>&lt;p>会话场景问的是另一件事：用户进来并保持活跃后会发生什么？这里建模的是有状态的生命周期——进入观看入口；取播放信息并启动会话；拿返回的 token 做后续会话请求；按设定节奏周期性地发心跳和会话信息；正常结束时发最终状态并关闭会话。一堆彼此独立的请求拼不出这些依赖。初始化是一种工作形态，持续存在的活跃会话是另一种。&lt;/p>
+&lt;p>让会话在周期循环里一直活着，而不是做完短任务立刻重开。反复初始化会夸大入场流量、低估持续行为。代价是长会话模型要跑更久，换回来的是更忠实的生命周期。范围明确限定在后端会话控制 API，不涉及视频传输和 CDN 吞吐，这样结论才不会越界。&lt;/p>
+&lt;h2 id="读路径重构量的是关键路径">读路径重构量的是关键路径
+&lt;/h2>&lt;p>详情页重构不能只做逐 API 的延迟对比。页面可以更早加载，即使单个请求并没有变快——改依赖、让独立请求并行，就能缩短用户要等的那段工作。&lt;/p>
+&lt;p>这里给旧路径和新路径各建一套请求流。新路径先发一个锚点查询，再用响应里的标志和返回的身份决定后续请求；初始加载里彼此独立的请求并行发出。度量不是把所有请求时长相加，而是从第一个必需查询到初始加载批次完成的墙钟时间：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-text" data-lang="text">&lt;span class="line">&lt;span class="cl">首屏关键路径 ≈ 锚点时间 + max(必需并行分支时间)
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>这只是首屏的后端代理指标，不是设备上像素出现的时刻。它抓住的是对体验有贡献的请求依赖结构。额外的列表、更深的翻页和首屏以下请求仍然留在负载里，只是放在计时器外面。分页集合用返回的总数决定后续页数，保留数据相关的负载，而不是假设每个条目都一样深。&lt;/p>
+&lt;p>验收同时看首屏延迟分位数和失败率。计时组把传输失败与 GraphQL 错误都算失败，包括 HTTP 200 返回的 GraphQL 错误。一个快速返回的错误，不该让重构通过性能目标。&lt;/p>
+&lt;h2 id="预取要同时算收益和多出来的活">预取要同时算收益和多出来的活
+&lt;/h2>&lt;p>预取看着很美：用户打开之前就把数据备好。它也会给永远不会被打开的目标制造工作。目标是把两面都量出来，而不是把普通读取和轻量推测请求混成一个全局延迟均值。&lt;/p>
+&lt;p>浏览周期从热度加权池里抽目标，发预取请求，再按概率打开最终目标。加权抽样制造了重复命中的机会，而不是把每个条目当成同等热门。&lt;/p>
+&lt;p>如果每个周期最多一次普通点击，设：&lt;code>C&lt;/code> 是每秒期望普通点击数，&lt;code>p&lt;/code> 是每个周期的点击概率（大于零），&lt;code>h&lt;/code> 是开启预取后每周期的预取请求数。那么：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-text" data-lang="text">&lt;span class="line">&lt;span class="cl">估算浏览周期数/秒 = C / p
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">估算预取请求数/秒 = (C / p) × h
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>关键单位是“每周期的预取数”，不是“每次完成打开的预取数”。没有点击的周期同样产生推测工作。漏掉点击概率，会把点击吞吐目标隐含的到达率算低。这只是规划估算，实际达到的普通点击率和预取率要分开记录。&lt;/p>
+&lt;p>对比跑 OFF 和 ON 两轮，配置负载、查询定义和目标池保持不变。OFF 跳过预取派发，但保留普通点击和校准读取。普通读取、预取、校准和认证保持可区分，再分别看收益（普通读取尾延迟与失败）、多出来的工作（预取量与实际普通读取吞吐）、资源开销（后端 CPU 与内存、&lt;code>Redis&lt;/code> 活动、数据库指标）。&lt;/p>
+&lt;p>这两轮都是封闭回路负载：用户等上一件事做完才继续。加预取会改变同一时间窗内完成的普通读取数，用户数相同不等于实际吞吐相同。保留有节奏的旅程，同时报告实际速率与请求构成，读者才看得出两轮差在哪。&lt;/p>
+&lt;p>预取开启时，预演环境里普通读取尾延迟更低，代价是额外请求与资源使用。这证明的是被测试负载里的收益与开销权衡，不是每个目标都完成了预热，更不是产能结论。整轮资源差异只当开销证据，不当作单条条目的成本或省钱计算。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig4_hu_e31ffc16c2fc094d.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig4_hu_42ac2ec5c5f9290.webp 480w, https://chengxiaqiucao.github.io/post/180-n10-load-tests-business-scenarios/n10-fig4_hu_e31ffc16c2fc094d.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜预取要同时算收益与多出来的活&lt;/p>
+&lt;h2 id="让证据可信再收尾">让证据可信，再收尾
+&lt;/h2>&lt;p>分布式发压还有一个问题：报告可以看起来很有说服力，却是不完整的。预取场景里加了运行标识、worker 就绪检查和最终累计快照，master 先合并所有 worker 证据，再推导全局候选集。顺序很重要：一个 worker 预取的目标可能在另一个 worker 被打开；各自在本地减掉普通读取目标，会把它误分类。全局分类需要全局证据。请求的目标身份与后端返回的规范身份也要分开，不同输入可能落到同一个底层条目，光减原始 ID 不够。&lt;/p>
+&lt;p>worker 覆盖缺失或普通读取未解析时，受影响的候选范围标成“不可用”，不是“零”。预取专属候选也只是身份分类，不等于浪费的字节数或已完成的后台工作。这些完整性检查增加了报告工作量，但它们保证结论推导时，不完整的快照仍然显示为不完整。&lt;/p>
+&lt;p>四个场景练的是四种技能：流量建模、会话建模、区分首屏关键路径与后端总工作量的性能度量、以及把推测工作的收益和资源放在一起看的分析。报告把观察到的行为和下一步接起来：调整没达到目标 mix 的负载、排查有压力的依赖、按延迟与可靠性标准比较重构路径、或监控改善了普通读取的功能带来的开销。目标不是让系统在挑好的负载下显得漂亮，而是把工程决定变清楚。即然压测的布署成本不低，一条有用的运行标准就够朴素：报告要说明负载练了什么、度量覆盖了什么、证据支持哪一步。&lt;/p></description></item><item><title>以一例高危问题的发现看探索式测试方法</title><link>https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/</link><pubDate>Thu, 12 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/cover.webp" alt="Featured image of post 以一例高危问题的发现看探索式测试方法" />&lt;p>一次会话笔记里记着这样一条：0:31，结算页显示支付失败，刷新订单状态后，后端却查到了一个订单 ID。界面和系统对不上，而这类分歧几乎不会出现在脚本用例里——脚本只会问「支付成功了吗」，不会去追一个失败之后系统到底留下了什么。&lt;/p>
+&lt;p>脚本测试能找到的，是你事先想到的 bug。你设想了一种坏法、写下一条检查，那条检查从此守住这一种情况。这有价值，也是天花板：全绿只说明你预测过的失败没有发生，没预测到的那些依然隐形。登录用例通过，用户改完密码却被卡住；结算用例通过，购物车变了总价却没跟着变；主流程在测试环境正常，真机上按钮卡到让人点了两次。&lt;/p>
+&lt;p>探索性测试就是用来找这些的。它是有技术的调查：用产品、跟着观察到的东西走、不断问脚本没被交代去问的问题。不是随便点，是一场有任务、有笔记、结尾有证据的会话。&lt;/p>
+&lt;h2 id="学习设计和执行同时发生">学习、设计和执行同时发生
+&lt;/h2>&lt;p>一个至今仍好用的定义是：学习、测试设计、测试执行在同一时间发生。&lt;/p>
+&lt;p>容易被跳过的是最后半句。探索不是把结构扔掉，而是用上一条测试刚教给你的东西，设计下一条。如果支付按钮禁用状态持续了四秒，不要继续照原清单往下走，而是问它为什么像卡住：换更慢的网络、点一次然后等、连点两次、在支付请求中把应用切到后台、再查订单被创建了一次还是两次。&lt;/p>
+&lt;p>会话因为产品反馈而改变，这是它和 &lt;code>ad-hoc&lt;/code> 测试的分界。后者没有记忆；探索性会话有任务、有笔记、有证据，结束时得能交代清楚：测了什么、发现了什么、哪些没覆盖到、还有什么不放心、哪些要转成脚本用例、缺陷报告或产品问题。答不上来，刚才就只是在点。&lt;/p>
+&lt;h2 id="先写一句话章程不是写一套脚本">先写一句话章程，不是写一套脚本
+&lt;/h2>&lt;p>动手之前不写长脚本，写 &lt;code>charter&lt;/code>——这次会话的任务。一句话就够，比如：在慢速移动网络下探查游客结算，准备一件商品、一张过期卡、一张被拒卡，确认支付失败是否提示清楚、能否恢复、会不会产生重复订单。&lt;/p>
+&lt;p>这一句同时给出了目标、风险和需要的证据类型。会话因此有了形状：章程指方向，探索时产品反馈决定下一步，收尾落到笔记和复盘。&lt;/p>
+&lt;p>还要在碰产品之前记下环境。听起来琐碎，但等开发问「哪个构建、哪台设备、什么数据」时，不该靠回忆重建：构建版本、设备与浏览器视口、网络限速档位、账号状态、测试数据、以及本次主风险。示例里写的是 build 482、&lt;code>Pixel 7a&lt;/code>、慢速 3G、游客账号、过期卡与拒付卡，主风险是用户无法从支付失败中恢复，或被重复扣款。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig1_hu_c74f11e9ce8b0090.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig1_hu_7f784e6039b7efba.webp 480w, https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig1_hu_c74f11e9ce8b0090.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜章程定方向与风险，环境项托住可复现性，收尾统一落到笔记与复盘&lt;/p>
+&lt;h2 id="用一张真实界面逼出可检验的断言">用一张真实界面逼出可检验的断言
+&lt;/h2>&lt;p>为什么要用足够真实的界面，而不是一段&lt;code>支付失败处理说明&lt;/code>？因为界面会把具体声明摆到你面前：购物车仍已保存、按钮可以再次点击、总价是 $18.25、支付失败所以不该有订单、提示足够让真实用户恢复。&lt;/p>
+&lt;p>每一条声明都是一个可以立刻去核对的断言。一段抽象描述只能让人点头，界面才能让人注意到&lt;code>这里承诺了什么&lt;/code>。于是观察点变成一串明确问题：用户知不知道卡被拒了、重试会不会丢购物车、按钮看起来是不是卡死、后端有没有建单、连点会不会出两笔订单。&lt;/p>
+&lt;h2 id="60-到-90-分钟然后开始制造变化">60 到 90 分钟，然后开始制造变化
+&lt;/h2>&lt;p>会话要设时间盒，60 或 90 分钟比较合适：够追一条线索，又不至于散成一个下午。&lt;/p>
+&lt;p>第一遍走通主链路：加商品、以游客身份继续、填配送信息、试过期卡、试拒付卡、用有效卡重试、再核对确认页、邮件、订单历史或能拿到的 API 响应。之后才进入真正值钱的部分——主动改变可能暴露风险的条件：&lt;/p>
+&lt;ul>
+&lt;li>慢速网络：支付流程常常在技术上失败之前，先让人感觉坏了&lt;/li>
+&lt;li>连点支付：重复订单和重复扣款最容易在这里出现&lt;/li>
+&lt;li>支付请求途中切后台：移动端用户天天这么做，产品必须能恢复&lt;/li>
+&lt;li>支付失败后改购物车：总价和支付状态可能失同步&lt;/li>
+&lt;li>会话过期：游客态或登录态在流程中间失效时，结算是高危区&lt;/li>
+&lt;li>结算途中商品售罄：系统无法履约，界面却可能还在展示&lt;/li>
+&lt;/ul>
+&lt;p>目标很朴素：持续问自己，什么会让你不敢发这个版本。&lt;/p>
+&lt;h2 id="时间戳笔记要让别人能接着查">时间戳笔记要让别人能接着查
+&lt;/h2>&lt;p>笔记不需要好看，需要诚实，而且要能被开发、产品、另一位测试直接读懂，最好能让他们明天接着查下去。一份能直接照着写的会话笔记长这样：&lt;/p>
+&lt;ul>
+&lt;li>0:00 在 build 482、慢速 3G、过期卡条件下开始结算，购物车与 $18.25 总价基线正常&lt;/li>
+&lt;li>0:08 提交过期卡，拒付提示清楚、购物车保留，恢复信号良好，转去试拒付卡&lt;/li>
+&lt;li>0:15 提交拒付卡，支付按钮无 spinner 禁用约 4 秒，提一条易用性缺陷&lt;/li>
+&lt;li>0:24 慢速支付中切后台，回来显示处理中，随后收到确认邮件，去查是否建单&lt;/li>
+&lt;li>0:31 刷新订单状态，界面说支付失败，后端有订单 ID，提高危缺陷&lt;/li>
+&lt;li>0:48 失败后改数量，购物车变了但屏幕总价仍停在 $18.25，提数据缺陷&lt;/li>
+&lt;/ul>
+&lt;p>每一行都包含动作、观察、决定和证据。还有一个可对照的真实案例：在一个大型零售平台的购物车上，脚本用例全绿，探索时却发现跨过促销门槛后「再买多少可升下一档」的提示没有跟着更新——脚本只验证了折扣确实生效，没有问边界处那个数字是否仍然正确。&lt;/p>
+&lt;p>找到高危问题不能让它埋在笔记里。转成缺陷报告时要写全：标题、构建与环境、复现步骤、预期（失败支付不产生订单）、实际（界面失败但后端有订单 ID）、证据（截图、网络请求、订单 ID、时间戳）、影响（游客可能以为没付成功，实际订单已存在）。探索负责发现问题，报告负责让问题可修。&lt;/p>
+&lt;h2 id="卡住不知道从哪下手时用透镜">卡住不知道从哪下手时，用透镜
+&lt;/h2>&lt;p>透镜只是防止自己只测最明显那条路的提问框架。数据：哪些值会在我脚下变化（数量、税费、运费、售罄、优惠码）。时间：动作之前、之中、之后各发生什么。状态：用户和系统各处于什么状态（游客、会话过期、购物车已改）。接口：依赖了哪些系统（支付提供方、邮件服务、订单服务）。平台：哪里体验会不同（真机、移动浏览器、弱网）。恢复：用户能不能安全脱身（重试、换卡、回购物车、取消订单）。&lt;/p>
+&lt;p>其中数据、时间和恢复最容易挖到真正疼的 bug。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig2_hu_db88a01a829e702d.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig2_hu_72dd842ae66281b.webp 480w, https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig2_hu_db88a01a829e702d.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜把注意力从主路径分散到数据、时间、状态、依赖、平台与恢复六个方向&lt;/p>
+&lt;h2 id="哪些发现该变成自动化">哪些发现该变成自动化
+&lt;/h2>&lt;p>会话常常正好告诉你什么值得自动化。判断依据不是&lt;code>看起来厉害&lt;/code>，而是能不能给团队带来可重复的发布信心：过期卡给出清晰提示且保留购物车，该自动化，是稳定且重要的恢复行为；失败支付不得建单，该自动化（前提是能通过 API 或测试工具核验订单状态），它保护钱和信任；按钮卡了四秒，更适合作为 UX 问题、性能预算或视觉评审，不必硬写成功能用例；总价在改购物车后不变，该自动化，是可能回归的数据准确性 bug；一句「这个提示有点绕」，保持人工评审，除非文案有明确硬性要求。&lt;/p>
+&lt;p>AI 在这里能帮上忙，但判断不该交出去。可以让代理把需求文档汇成风险区、起草初始章程、生成测试数据组合、探索时帮忙看网络请求与日志、把笔记整理成规范缺陷报告、推荐值得自动化的候选。不该指望它替代整场会话——屏幕让人觉得卡住、恢复路径让真实用户迷惑、错误提示和实际发生的事对不上，这些仍然要靠人。&lt;/p>
+&lt;h2 id="一张轻量的会话表和十分钟复盘">一张轻量的会话表和十分钟复盘
+&lt;/h2>&lt;p>表格太重大家就不用了，但该有的字段得有：章程与所追风险、构建与环境、覆盖到与没覆盖到的区域、带时间戳的动作与观察、已提缺陷及单号、阻碍确定性的疑问、后续动作（自动化、复测、继续探索、改进测试环境）。每次会话填一份、格式固定，攒起来才可横向比较。&lt;/p>
+&lt;p>结束时留十分钟复盘，自己或拉一位同事都行，平实地回答五个问题：学到了什么、证明了什么、还有哪里不放心、什么证据能让我们安心发布、什么该变成可重复的检查。&lt;/p>
+&lt;p>好的会话结束时，团队手里的证据比开始时更好。章程让它聚焦，笔记让它可信，好奇心负责找出脚本没被交代去找的那个 bug。挑一个高风险功能，写一句话章程，框一小时，边测边记——这就够开始了。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig3_hu_6f7c30ae282522fe.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig3_hu_61890b1c5a409460.webp 480w, https://chengxiaqiucao.github.io/post/162-exploratory-session-charter/03-fig3_hu_6f7c30ae282522fe.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜一份固定格式的记录加五个收尾问题，让单次会话的结论可以被团队复用&lt;/p></description></item><item><title>集成测试里到底该 mock 什么：先回答「这条测试要证明什么」</title><link>https://chengxiaqiucao.github.io/post/158-integration-test-mocking/</link><pubDate>Thu, 05 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/158-integration-test-mocking/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/cover.webp" alt="Featured image of post 集成测试里到底该 mock 什么：先回答「这条测试要证明什么」" />&lt;p>「集成测试要不要打桩」大概是测试团队里最容易反复吵、又最难吵出结论的问题。有人说必须全真，打桩就不叫集成测试；有人说外部服务不稳定，不打桩 CI 永远红；还有人干脆按依赖归谁所有划线：自己写的连真，第三方的全打掉。&lt;/p>
+&lt;p>争到后面，大家其实在争一个被跳过的前提：这条测试究竟想证明什么。把这个前提写清楚，答案往往自己就出来了。&lt;/p>
+&lt;h2 id="一真正要的不是-mock是隔离">一、真正要的不是 mock，是隔离
+&lt;/h2>&lt;p>「mock」这个词容易把注意力引到工具上：用哪个库、怎么替换、要不要验证调用次数。但设计测试时想要的东西更朴素——&lt;strong>隔离&lt;/strong>：让这条测试只检查我们关心的那部分行为，不被其他不受控因素干扰。&lt;/p>
+&lt;p>从最小的单元测试看最清楚。给计算器的加法写一条测试：无论这个计算器是手机应用、网页还是 API，&lt;code>1 + 2&lt;/code> 都应该等于 &lt;code>3&lt;/code>。这条测试默认外部世界不会影响这段代码的结果，这就是隔离。&lt;/p>
+&lt;p>如果被测代码确实有一个会影响行为的依赖，而我们既不能控制它、也不想控制它，就只剩两个选择：把两者放在一起测，或者把依赖替换掉。替换的目的仍然是回到最初那件事——让测试只检查我们想检查的行为。换句话说，隔离是目标，打桩只是达到目标的一种手段。&lt;/p>
+&lt;p>带着这个定义再看集成测试，问题就不是「该不该打桩」，而是「在这条测试里，哪一段行为算我们要证明的对象」。&lt;/p>
+&lt;h2 id="二同一个接口两种目的两种写法">二、同一个接口，两种目的，两种写法
+&lt;/h2>&lt;p>看一个有外部依赖的接口：查询某本书在指定币种下的价格，价格由实时汇率服务换算得来。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
+&lt;/span>&lt;span class="lnt"> 2
+&lt;/span>&lt;span class="lnt"> 3
+&lt;/span>&lt;span class="lnt"> 4
+&lt;/span>&lt;span class="lnt"> 5
+&lt;/span>&lt;span class="lnt"> 6
+&lt;/span>&lt;span class="lnt"> 7
+&lt;/span>&lt;span class="lnt"> 8
+&lt;/span>&lt;span class="lnt"> 9
+&lt;/span>&lt;span class="lnt">10
+&lt;/span>&lt;span class="lnt">11
+&lt;/span>&lt;span class="lnt">12
+&lt;/span>&lt;span class="lnt">13
+&lt;/span>&lt;span class="lnt">14
+&lt;/span>&lt;span class="lnt">15
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">get_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">requests&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">RATES_API&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">params&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="p">{&lt;/span>&lt;span class="s2">&amp;#34;from&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;USD&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;to&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="n">currency&lt;/span>&lt;span class="p">},&lt;/span> &lt;span class="n">timeout&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="mi">5&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">raise_for_status&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">()[&lt;/span>&lt;span class="s2">&amp;#34;rate&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nd">@app.get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/&amp;lt;int:book_id&amp;gt;/price&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">book_price&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">book_id&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">currency&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">request&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">args&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;currency&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;USD&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">book&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">BOOKS&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="n">book_id&lt;/span>&lt;span class="p">]&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">rate&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">get_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="n">jsonify&lt;/span>&lt;span class="p">(&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">title&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="n">book&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;title&amp;#34;&lt;/span>&lt;span class="p">],&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">price&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="nb">round&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">book&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price_usd&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">*&lt;/span> &lt;span class="n">rate&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="mi">2&lt;/span>&lt;span class="p">),&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">currency&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>依赖很明显：它调用了另一个 API。要不要打掉？取决于这次想证明什么。&lt;/p>
+&lt;p>如果目标是「整条链路协同工作」——我们的接口确实能连上汇率服务、把返回的币种和价格正确带回来——那就让它们一起跑：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;span class="lnt">8
+&lt;/span>&lt;span class="lnt">9
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="kn">import&lt;/span> &lt;span class="nn">bookstore&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="kn">from&lt;/span> &lt;span class="nn">bookstore&lt;/span> &lt;span class="kn">import&lt;/span> &lt;span class="n">app&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">client&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">app&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">test_client&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">test_book_price_in_euros_comes_back_from_the_rates_service&lt;/span>&lt;span class="p">():&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">client&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/42/price?currency=EUR&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">status_code&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mi">200&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;currency&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="s2">&amp;#34;EUR&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">&amp;gt;&lt;/span> &lt;span class="mi">0&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>注意断言只能写到 &lt;code>price &amp;gt; 0&lt;/code>：真实汇率会变，没法断言一个具体数值。这就是连真要付的代价——结果不确定，断言必须放宽。&lt;/p>
+&lt;p>如果目标是「换算逻辑本身正确」——给定某个汇率，价格是否按预期算出——那就把依赖固定住：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">test_book_price_is_converted_with_the_current_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">monkeypatch&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">monkeypatch&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">setattr&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">bookstore&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;get_rate&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="k">lambda&lt;/span> &lt;span class="n">currency&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="mf">0.5&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">client&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/42/price?currency=EUR&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">status_code&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mi">200&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mf">6.00&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>书价 12 美元，汇率固定为 0.5，于是可以精确断言 6.00。把两段测试并排看，最有意思的细节是&lt;strong>连测试名都变了&lt;/strong>：一个叫「欧元价格从汇率服务返回」，一个叫「按当前汇率换算」。名字不是装饰，它把这条测试要证明的东西说清楚了。&lt;/p>
+&lt;p>所以顺序是：先设计「要检查什么」，再决定要不要隔离，最后让测试名、断言和这个决定保持一致。反过来做——先挑一个打桩策略，再往里塞断言——就会得到一堆看着整齐、却谁也说不清在保护什么的用例。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_2e2077c84193c3e5.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_865b27b43ce9c26d.webp 480w, https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_2e2077c84193c3e5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>同一段接口代码，按「链路协同」与「换算逻辑」两种目的，分别走向连真与隔离两种写法&lt;/p>
+&lt;h2 id="三一张能拿去开会的判断表">三、一张能拿去开会的判断表
+&lt;/h2>&lt;p>依赖本身的特征确实会影响选择，但它是第二顺位的依据。常见的倾向是：不属于自己团队的第三方 API、响应慢、调用要花钱、结果不稳定、有副作用，这些更适合被隔离。原因不是「第三方不可信」，而是我们无法保证它在每次运行时表现一致，而测试需要可重复。&lt;/p>
+&lt;p>但这条经验有明确的例外，而且例外正好是集成测试这个名字的由来：&lt;strong>当集成本身就是被测对象时，必须连真&lt;/strong>。参数拼错了、超时没处理、返回结构变了、鉴权头没带上——这些问题只在真实调用里出现，把依赖打掉之后，它们从测试视野里彻底消失。&lt;/p>
+&lt;p>可以把它压成一张按序执行的判断表：&lt;/p>
+&lt;ul>
+&lt;li>第一步，用一句话写出这条测试要证明的行为，写不出就先别写代码。&lt;/li>
+&lt;li>第二步，问这个行为是否包含「与外部依赖正确协作」；包含就连真，不包含就隔离。&lt;/li>
+&lt;li>第三步，若连真，确认依赖在 CI 里可用、结果是否可重复、断言该放宽到什么程度、失败时能否区分是己方还是对方的问题。&lt;/li>
+&lt;li>第四步，若隔离，确认替换的边界在哪一层、固定值从哪来、是否覆盖异常返回而只覆盖成功路径。&lt;/li>
+&lt;li>第五步，让测试名、断言强度与上述决定对齐；名字含糊就重写。&lt;/li>
+&lt;/ul>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_ddc0baf129510e41.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_deff09366bd708ae.webp 480w, https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_ddc0baf129510e41.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>先定「要证明什么」，再判断被测行为是否包含协作，最后才落到连真或隔离的实现选择&lt;/p>
+&lt;h2 id="四四个常见的反模式">四、四个常见的反模式
+&lt;/h2>&lt;p>&lt;strong>按「依赖归谁」一刀切。&lt;/strong> 把「自己写的连真、别人的打掉」当规则，会在两个方向上同时出错：自己的模块之间也可能有不该被真实调用的重依赖，第三方接口也可能正是这次要验证的集成点。归谁所有不携带关于测试目的的信息。&lt;/p>
+&lt;p>&lt;strong>为了跑得快，把整条链路都打掉。&lt;/strong> 这是集成测试最常见的退化：每个外部调用都被替换，最后只剩下框架路由和一段内存里的计算，实际上变成了一条写得很重的单元测试。绿灯很快，但「服务之间能不能对得上」这个真正的问题一次也没被回答。&lt;/p>
+&lt;p>&lt;strong>只断言桩被调用，不断言结果。&lt;/strong> 验证 &lt;code>get_rate&lt;/code> 被以 &lt;code>EUR&lt;/code> 调用了一次，能证明代码走过了那行，却不能证明价格算对了。桩的调用记录适合作为辅助证据，不适合作为唯一断言——它把测试绑在了实现细节上，重构一下就红。&lt;/p>
+&lt;p>&lt;strong>测试名、断言与策略互相矛盾。&lt;/strong> 名字写着「与汇率服务集成」，实现里却把汇率写死；或者名字写着「换算正确」，断言却是 &lt;code>price &amp;gt; 0&lt;/code>。这类不一致不会让测试失败，但会让后来读的人对这条用例的可靠性作出错误判断，比缺一条测试更伤。&lt;/p>
+&lt;h2 id="五把决策交给-ai-之前先把决策写清楚">五、把决策交给 AI 之前，先把决策写清楚
+&lt;/h2>&lt;p>现在生成测试已经很容易。同一个接口，模型既能给出带桩的版本，也能给出连真的版本，两个版本通常都能跑绿。&lt;/p>
+&lt;p>问题恰恰在这里：前面整段讨论都建立在「我们知道自己要检查什么」之上，而模型并不知道。它只能从代码和提示里推断，推断不出来就按自己的偏好选一种。于是团队拿到的不是「我们决定的隔离边界」，而是「模型替我们做的默认选择」——而且这个选择被包在一段看起来很专业的代码里，评审时极难察觉。&lt;/p>
+&lt;p>要让它真正可用，提示里至少要把三件事说明白：&lt;/p>
+&lt;ul>
+&lt;li>被测行为：这条测试要证明的是链路协同，还是换算逻辑，或者其他。&lt;/li>
+&lt;li>隔离边界：哪些依赖必须真实调用，哪些必须固定，固定的取值从哪来。&lt;/li>
+&lt;li>断言依据：期望值为什么是这个数，连真时允许放宽到什么程度。&lt;/li>
+&lt;/ul>
+&lt;p>把这三句写进提示，再让模型生成两种版本、由人来挑，效率会高很多；不写，就等着拿到一份「替你决定好了」的代码。工具能替我们写测试，不能替我们承担选择的后果。&lt;/p>
+&lt;h2 id="六结语">六、结语
+&lt;/h2>&lt;p>争论「集成测试该不该 mock」之所以没有终点，是因为它把一个设计问题当成了一个工具问题。隔离所要服务的目标始终只有一个：让测试明确地检查某一件我们真正在意的事。&lt;/p>
+&lt;p>先写下那件事，再决定边界，最后让测试名和断言替这个决定作证。做到这一点，用不用桩、用哪个库、AI 生成还是手写，都只是实现细节。&lt;/p></description></item></channel></rss>

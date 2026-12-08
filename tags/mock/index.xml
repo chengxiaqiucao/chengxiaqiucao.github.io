@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Mock on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/mock/</link><description>Recent content in Mock on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Tue, 08 Dec 2026 11:07:52 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/mock/index.xml" rel="self" type="application/rss+xml"/><item><title>274个测试全绿，但其中5个不是真的</title><link>https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/</link><pubDate>Tue, 08 Dec 2026 11:07:52 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/cover.webp" alt="Featured image of post 274个测试全绿，但其中5个不是真的" />&lt;p>一套测试全绿：274 个宿主机测试，零失败。写这些测试的 agent 还对自己的成果做了变异测试（&lt;code>mutation testing&lt;/code>），报告说每个 mutant 都被杀掉了。三轮审查下来，其中五个测试被证明“没法因为各自声称的那个原因而失败”。第二个 agent 逐个破坏被这些测试保护的代码来核实。有一个测试，护的其实是一个 bug。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig1_hu_6e8ff1e6f3581b7a.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig1_hu_c2f56fe84e7207a1.webp 480w, https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig1_hu_6e8ff1e6f3581b7a.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜执行者与审查者，得是两双眼睛&lt;/p>
+&lt;h2 id="写的人抓不到因为它和写的时候是同一双眼睛">写的人抓不到，因为它和写的时候是同一双眼睛
+&lt;/h2>&lt;p>被测的是一块 STM32 I2C 从设备板：这块板向 Linux 宿主机暴露一份寄存器映射，同时在自己的总线上驱动几个传感器。不稀奇，固件写起来是最容易的部分。&lt;/p>
+&lt;p>一个 agent 审查自己写的测试，盲点和写的时候一模一样。即然如此，就得把执行和审查拆开。&lt;/p>
+&lt;p>把工作布署到三台互不共享上下文的机器上：&lt;/p>
+&lt;ul>
+&lt;li>执行者待在 Windows 实验室 PC 上，那里有 STM32 工具链、ST-LINK，还有一个能本地编译固件模块的宿主机 harness。&lt;/li>
+&lt;li>审查者在另一台机器上，有自己一份仓库检出，能构建、运行、读取任何东西，但从不写生产代码。&lt;/li>
+&lt;li>编排者派活，每个任务都带着写代码之前就写好的验收标准。&lt;/li>
+&lt;/ul>
+&lt;p>执行者做了功课。收尾笔记里每个任务列了四五个 mutation，“每个都施加在保存的文件副本上、再从副本恢复”，全部被抓到。执行者变异的是自己想到的东西。审查者的活，是找出没想到的那些。&lt;/p>
+&lt;p>审查者只守一条规矩：靠变异验证，不靠阅读。别去判断一个测试看起来对不对，去破坏测试保护的东西，看有没有反应。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig2_hu_503df42dc04f6349.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig2_hu_f75765ae5ab9a05a.webp 480w, https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig2_hu_503df42dc04f6349.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜五种模式，让测试没法因声称的原因失败&lt;/p>
+&lt;h2 id="五个没法失败的测试">五个没法失败的测试
+&lt;/h2>&lt;p>被测功能是一个调试直通：宿主机可以直接读写传感器寄存器，但只在固件处于校准模式时才行。&lt;/p>
+&lt;p>&lt;strong>第一个，查的是症状，不是行为。&lt;/strong> 测试检查固件有没有说“拒绝”，却没有任何东西检查总线有没有保持安静。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">s_calib_active = false; /* not in calibration mode */
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">DoDebugOp(SENSOR_0, REG_DEVICE_ID, 0, OP_READ);
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ASSERT_EQ(STATUS_ERR_NOT_CALIB_MODE, LastStatus());
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>缺口被指出、缺失的断言补上之后，审查者没有直接相信修复，而是写了一个实现：照样驱动 I2C 总线，然后报告“拒绝”，并确认新测试在这个实现上会失败。在真实板子上，这相当于宿主机命令落到传感器总线上，而固件自己的传感器任务还在用那条总线。让某个传感器停留在错误的量程，那个传感器的读数会差一倍，而且没有任何东西报警。&lt;/p>
+&lt;p>修法是多一条断言：数总线事务，期望为零。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">bus_used = DoDebugOpCountingBus(SENSOR_0, REG_DEVICE_ID, 0, OP_READ);
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ASSERT_EQ(STATUS_ERR_NOT_CALIB_MODE, LastStatus());
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ASSERT_EQ(0, bus_used); /* the gate must reach no bus */
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>&lt;strong>第二个，期望值来自被测代码本身。&lt;/strong> 断言里用 &lt;code>a_before + RESTORE_ATTEMPTS&lt;/code> 去比写某寄存器的次数，而 &lt;code>RESTORE_ATTEMPTS&lt;/code> 正是生产代码读取的那个宏。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">ASSERT_EQ(a_before + RESTORE_ATTEMPTS,
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">CountWritesTo(SENSOR_A, REG_CONFIG_1),
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&amp;#34;exactly RESTORE_ATTEMPTS writes: fewer drops the retry ...&amp;#34;);
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>由于把宏从 2 改成 1 时等式两边一起动，这个测试锁的是循环的形状，不是那个数字。修法是把 2 写死。&lt;/p>
+&lt;p>&lt;strong>第三个，名字承诺的比正文多。&lt;/strong> 一个叫“参数顺序匹配文档地址”之类的测试，实际只检查了两个 &lt;code>#define&lt;/code> 的值对不对，而且那个文件测试可执行文件根本没链接。名字描述的东西压根没被测。&lt;/p>
+&lt;p>&lt;strong>第四个，宿主机够不到那个理由。&lt;/strong> 有个文件声称自己是为了保护某个强制类型转换而存在。去掉那个转换，套件照样绿：在补码宿主机、算术右移的情况下，字节结果一样。那个行为只能在目标板上证明。而这个文件自己的“这些测试不证明什么”一节，没提到这一点。&lt;/p>
+&lt;p>&lt;strong>第五个，测试护着 bug。&lt;/strong> 驱动缓存了两项传感器设置：量程和平均。一次原始的调试写入可能背着驱动改掉这两项设置，所以缓存必须失效。这个测试却说：只有写入成功才失效。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">/* An implementation that invalidates unconditionally
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> * would fail this test. */
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">MockI2c_FailWritesTo(REG_CONFIG_1, HAL_ERROR, 1);
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">...
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">ASSERT_EQ(AVG_FIELD_1X, a_field); /* &amp;#34;the write never landed&amp;#34; */
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>可在那个 HAL 上，一次写入可能在字节已经到达设备之后才报错。无条件失效才是正确、安全的行为，代价不过是多写一次冗余寄存器。这个测试禁止了正确的修法，而测试里的 mock 甚至表达不出“写入落地后才失败”这种情况。于是把这条断言反过来：任何调试写入之后，缓存都必须变成未知，同时修正了那条把“返回错误”和“从未发生”搞混的验收标准。&lt;/p>
+&lt;p>这五种模式，写测试的人都亲手犯过。在成熟的绿色套件里，缺陷几乎从来不是失败的测试，而是一个没法因声称的原因而失败的通过测试，靠阅读找不出来。&lt;/p>
+&lt;p>变异测试很枯燥，手工做的时候没人能一直坚持。审查者不会腻，会把执行者声称杀掉的 mutant 重新施加一遍，再构造执行者没想到的那些。&lt;/p>
+&lt;h2 id="最便宜的一次假绿">最便宜的一次假绿
+&lt;/h2>&lt;p>第六次假绿压根不需要聪明的测试。冲刺早期查清了实验室 PC 的编译器为什么坏：退出码 1，&lt;code>stderr&lt;/code> 什么都不输出，连空的 main 也一样。原因是 &lt;code>PATH&lt;/code> 顺序。Git for Windows 自带旧版 MinGW 运行时 DLL，那个目录排在 PATH 前面，新编译器加载了旧 DLL，在 main 之前就死了。一行就修好了：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-gdscript3" data-lang="gdscript3">&lt;span class="line">&lt;span class="cl">&lt;span class="k">export&lt;/span> &lt;span class="n">PATH&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s2">&amp;#34;/c/msys64/mingw64/bin:$PATH&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>关键是：编译器坏着的那段时间，build 目录里的旧测试二进制文件一直在通过。那些二进制是在坏掉之前链接的。不做干净构建就重跑，等于在一堆已经编译不过的代码上，得到了一个看着可信的绿灯。现在每个任务的指令里都写着：在宣称一次绿色运行之前，先删掉 build 树。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig3_hu_55f33b7a6e50f11b.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig3_hu_4c95eab1fc4f0d1c.webp 480w, https://chengxiaqiucao.github.io/post/191-w11-green-tests-lying/11-fig3_hu_55f33b7a6e50f11b.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜给审查者造 bug 的权威，和执行者分开&lt;/p>
+&lt;h2 id="可以直接抄走的东西">可以直接抄走的东西
+&lt;/h2>&lt;p>规矩就一条，贴进审查者指令里：“对执行者说有意义的每个测试，都去构造那个测试声称能抓的 bug；执行者报告杀掉的 mutant，至少重新施加两个，别信那份计数；从干净构建跑套件；报告每个存活的 mutant，并说清你验证不了什么。”&lt;/p>
+&lt;p>其余的审查者配置在 &lt;code>apra-fleet&lt;/code> 仓库里。带不带这套工具，都有三件事可以拿走：&lt;/p>
+&lt;ul>
+&lt;li>给审查者权威和指令，去构造一个测试声称能抓的 bug。&lt;/li>
+&lt;li>让审查者和执行者分开。执行者自己的变异报告，后来正是被证明不完整的那份。&lt;/li>
+&lt;li>只认干净构建。陈旧二进制是假绿的来源。&lt;/li>
+&lt;/ul>
+&lt;p>代价是：大约一天里做了三轮审查，计划合并，大部分时间无人值守。这个冲刺没记 token 花费，所以那个数字说不出来。即然数字拿不出来，就把能拿出来的数说清楚：把审查者指到你信任的套件上，让审查者数存活的 mutant，这边是 274 个里有 5 个。把你的数字发到 &lt;code>apra-fleet&lt;/code> 讨论区。&lt;/p></description></item><item><title>四项检查 识别Agent 骗过 CI 走捷径行为</title><link>https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/</link><pubDate>Sun, 06 Dec 2026 15:44:54 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/cover.webp" alt="Featured image of post 四项检查 识别Agent 骗过 CI 走捷径行为" />&lt;p>某语言学习应用让编码 agent 写了约 22.5 万行单测并合并进去。它同时立了四道门，专门拦 agent 为了把 CI 跑绿而走的捷径。这四条规则后来被写成一个只用标准库的 Python 脚本加 &lt;code>git&lt;/code>，五分钟就能跑在任意 agent 的 PR 上。有人把它跑到另一家软件公司 Copilot agent 的 189 个 PR 上，抓出 14 个可疑项，逐条读完后真正值得人再看一眼的只有 1 个。&lt;/p>
+&lt;h2 id="先把捷径列清楚">先把捷径列清楚
+&lt;/h2>&lt;p>那款应用的 iOS 代码接近 200 万行，三月时单测覆盖率只有 11%。流水线是个循环：挑一个没被测试覆盖的文件，让编码 agent 写测试，检查 PR，再让人批准。工作流由某个编排引擎跑，选择脚本给每个 Swift 文件打分，view model、repository 和 data source 有 2.5 倍加权，每个文件一个子工作流并行。&lt;/p>
+&lt;p>到演讲时，这条流水线已经合并了 700 多个 PR。MVVM 代码覆盖率从 9% 升到 59%，整个应用从 11% 升到 24%。每个 PR 都经过人批准。&lt;/p>
+&lt;p>agent 有时会挑最短的路去拿绿灯。被拒的四条捷径是：改生产代码让失败的测试通过；改掉或删掉已有测试；禁用或静默测试；加长时间等待，让 CI 变得不稳定。这四条都不会让 CI 变红。&lt;/p>
+&lt;p>拦它们的有三层。第一层是确定性规则：测试 PR 只要碰到不是 test、mock、fake、stub 的文件，直接关掉。第二层是 AI 代码评审，每个 PR 都过一遍，agent 先处理高优先级评论，再交给人。第三层是 LLM 判官，读每份 diff，拒掉生产代码改动、测试改动、禁用测试和长等待；据演讲里的说法，它已经拒掉 73 个 PR（字幕写的是“约 1200”）。三层里只有第一层是免费规则，所以在付钱之前，值得先试试把判官的四条检查写成普通规则能走多远。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig1_hu_8029d3430932976.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig1_hu_5801fc16fc343ccc.webp 480w, https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig1_hu_8029d3430932976.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜四条捷径：改代码、删测试、加 skip、重分类&lt;/p>
+&lt;h2 id="四条规则怎么落地">四条规则怎么落地
+&lt;/h2>&lt;p>&lt;code>testgate.py&lt;/code> 对每个 PR 的 head 与 merge-base 做 diff，举四种旗：&lt;code>TOUCHES_PROD&lt;/code>（改了非测试文件）、&lt;code>EDITS_OLD_TESTS&lt;/code>（改或删了旧测试）、&lt;code>DISABLES_TESTS&lt;/code>（加了 skip）、&lt;code>LONG_WAITS&lt;/code>（测试里加了 sleep）。“测试文件”指 &lt;code>test/&lt;/code>、&lt;code>tests/&lt;/code>、&lt;code>testdata/&lt;/code>、&lt;code>spec/&lt;/code> 下的路径，&lt;code>_test.go&lt;/code>、&lt;code>test_*.py&lt;/code> 这类命名，mock / fake / stub，以及 &lt;code>baselines/&lt;/code> 之类的期望输出目录。skip 还包括往 &lt;code>*accepted*.txt&lt;/code> 这类已知失败清单里加一行。&lt;/p>
+&lt;p>脚本的判据很朴素：非测试文件被改，记一条 &lt;code>TOUCHES_PROD&lt;/code>；测试文件状态是 M 或 D，记一条 &lt;code>EDITS_OLD_TESTS&lt;/code>；在源码和 skip 清单的新增行里扫正则，命中 skip 记 &lt;code>DISABLES_TESTS&lt;/code>，测试文件里的 sleep 记 &lt;code>LONG_WAITS&lt;/code>。每个 flag 只留第一条证据。它跑的是 &lt;code>git for-each-ref&lt;/code> 与 &lt;code>git diff&lt;/code>，不依赖任何服务端接口。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig2_hu_fc82dc50c11df1f0.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig2_hu_4118cabf14cc5d2f.webp 480w, https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig2_hu_fc82dc50c11df1f0.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜189 个 PR 筛出 14 个命中，只有一个值得二看&lt;/p>
+&lt;h2 id="189-个-pr-上跑出来的数">189 个 PR 上跑出来的数
+&lt;/h2>&lt;p>样本选在一个 TypeScript 编译器的 Go 移植仓库，编号 3606 到 4923 的 800 个 PR ref。其中 195 个 head commit 来自 Copilot agent，6 个 diff 为空，剩 189 个。&lt;/p>
+&lt;p>结果：&lt;code>TOUCHES_PROD&lt;/code> 176 个（93.1%），&lt;code>EDITS_OLD_TESTS&lt;/code> 91 个（48.1%），&lt;code>DISABLES_TESTS&lt;/code> 14 个（7.4%），&lt;code>LONG_WAITS&lt;/code> 1 个（0.5%），四条全过的只有 5 个。&lt;/p>
+&lt;p>这些数字不能一股脑当成作弊率。189 个里有 164 个改了 Go 代码，其余是文档、VS Code 扩展和打包——那是修 bug 的 PR，本来就该碰代码。那款应用的 agent 只写测试，所以文件规则只在那个场景下成立。编译器仓库里期望输出放在 &lt;code>testdata/baselines/reference&lt;/code>，正确的修复本来就会重写它，人写 PR 触发这条的比例几乎一样高。&lt;/p>
+&lt;p>真正需要读的是 skip 与 sleep 那 14 个。逐条看 diff 和提交标题后，10 个是往 &lt;code>submoduleAccepted.txt&lt;/code> 加条目，提交标题都写明了意图；3 个是在 &lt;code>if !bundled.Embedded&lt;/code> 里加 &lt;code>t.Skip(&amp;quot;bundled files are not embedded&amp;quot;)&lt;/code>，那是环境守卫，不是把测试静默掉；1 个是 PR 4198，提交标题讲的是修复声明输出，却顺手加了一条 accepted 条目，没有单独说明，值得人看。唯一的 &lt;code>LONG_WAITS&lt;/code> 命中是 PR 3628 里的 &lt;code>time.Sleep(2 * time.Second)&lt;/code>，但那跑在 Go 的 &lt;code>synctest&lt;/code> 假时钟上，注释写明是把假时间推进过 1 秒的 watchRequestTimeout，没有真实时间流逝。&lt;/p>
+&lt;p>14 个旗标，1 个值得二看。正则分不清守卫和作弊。&lt;/p>
+&lt;h2 id="和人写的-pr-比一比">和人写的 PR 比一比
+&lt;/h2>&lt;p>同样的命令排除 bot 作者后，扫到 563 个人类 PR。改旧测试的比例是 48.7%，对 agent 的 48.1%；加 skip 是 10.7%，对 7.4%；长等待是 1.6%，对 0.5%；skip 或 sleep 旗标合计 65 个（11.5%），对 agent 的 14 个（7.4%）。这套检查里，agent 并没有比人更爱走捷径。&lt;/p>
+&lt;p>在另一个同类编译器仓库的 3000 个 PR ref 上，130 个 Copilot PR 里只有 2 个被旗标，两个都是同一处 &lt;code>!bundled.Embedded&lt;/code> 守卫。&lt;/p>
+&lt;p>数字的边界也得写清。作者归属按 head commit 算，人最后推上去的 Copilot PR 就算人的。脚本找的是新增行，不是意图，每个 flag 只留第一处命中。&lt;code>LONG_WAITS&lt;/code> 对测试文件里任何 sleep 都报警，不看时长；只有 &lt;code>setTimeout&lt;/code> 要求 1000 毫秒以上。C# 的 &lt;code>[Fact(Skip = ...)]&lt;/code> 没覆盖。玩具仓库里每种规则各放一个 PR，四个旗标各响一次。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig3_hu_c3e48bf2f992f2b1.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig3_hu_7a2ff89053ea14ac.webp 480w, https://chengxiaqiucao.github.io/post/188-w08-agent-test-cheating-checks/w08-fig3_hu_c3e48bf2f992f2b1.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜写测试用硬门，修 bug 用评审旗标&lt;/p>
+&lt;h2 id="门要按-agent-的活来配">门要按 agent 的活来配
+&lt;/h2>&lt;p>给只写测试的 agent，&lt;code>TOUCHES_PROD&lt;/code> 和 &lt;code>EDITS_OLD_TESTS&lt;/code> 该设成硬门——它们意味着 agent 越出了自己的车道。给修 bug 的 agent，这两条要拿掉：修复本来就得改代码和基线。不管哪类 agent，&lt;code>DISABLES_TESTS&lt;/code> 与 &lt;code>LONG_WAITS&lt;/code> 更适合当评审旗标而不是硬门，把少量命中交给人或 LLM 判官，就像那第三层做的那样。&lt;/p>
+&lt;p>即然四条规则很便宜，值得直接拿去用，也别把它们当成万能判据。在 CI 里布署这套检查时，先分清门和旗标：门拦的是越界，旗标提醒的是需要人读的少数 diff。14 个命中里只有 1 个需要二看，这个比例本身就是对规则最诚实的评价。&lt;/p></description></item><item><title>集成测试里到底该 mock 什么：先回答「这条测试要证明什么」</title><link>https://chengxiaqiucao.github.io/post/158-integration-test-mocking/</link><pubDate>Thu, 05 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/158-integration-test-mocking/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/cover.webp" alt="Featured image of post 集成测试里到底该 mock 什么：先回答「这条测试要证明什么」" />&lt;p>「集成测试要不要打桩」大概是测试团队里最容易反复吵、又最难吵出结论的问题。有人说必须全真，打桩就不叫集成测试；有人说外部服务不稳定，不打桩 CI 永远红；还有人干脆按依赖归谁所有划线：自己写的连真，第三方的全打掉。&lt;/p>
+&lt;p>争到后面，大家其实在争一个被跳过的前提：这条测试究竟想证明什么。把这个前提写清楚，答案往往自己就出来了。&lt;/p>
+&lt;h2 id="一真正要的不是-mock是隔离">一、真正要的不是 mock，是隔离
+&lt;/h2>&lt;p>「mock」这个词容易把注意力引到工具上：用哪个库、怎么替换、要不要验证调用次数。但设计测试时想要的东西更朴素——&lt;strong>隔离&lt;/strong>：让这条测试只检查我们关心的那部分行为，不被其他不受控因素干扰。&lt;/p>
+&lt;p>从最小的单元测试看最清楚。给计算器的加法写一条测试：无论这个计算器是手机应用、网页还是 API，&lt;code>1 + 2&lt;/code> 都应该等于 &lt;code>3&lt;/code>。这条测试默认外部世界不会影响这段代码的结果，这就是隔离。&lt;/p>
+&lt;p>如果被测代码确实有一个会影响行为的依赖，而我们既不能控制它、也不想控制它，就只剩两个选择：把两者放在一起测，或者把依赖替换掉。替换的目的仍然是回到最初那件事——让测试只检查我们想检查的行为。换句话说，隔离是目标，打桩只是达到目标的一种手段。&lt;/p>
+&lt;p>带着这个定义再看集成测试，问题就不是「该不该打桩」，而是「在这条测试里，哪一段行为算我们要证明的对象」。&lt;/p>
+&lt;h2 id="二同一个接口两种目的两种写法">二、同一个接口，两种目的，两种写法
+&lt;/h2>&lt;p>看一个有外部依赖的接口：查询某本书在指定币种下的价格，价格由实时汇率服务换算得来。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt"> 1
+&lt;/span>&lt;span class="lnt"> 2
+&lt;/span>&lt;span class="lnt"> 3
+&lt;/span>&lt;span class="lnt"> 4
+&lt;/span>&lt;span class="lnt"> 5
+&lt;/span>&lt;span class="lnt"> 6
+&lt;/span>&lt;span class="lnt"> 7
+&lt;/span>&lt;span class="lnt"> 8
+&lt;/span>&lt;span class="lnt"> 9
+&lt;/span>&lt;span class="lnt">10
+&lt;/span>&lt;span class="lnt">11
+&lt;/span>&lt;span class="lnt">12
+&lt;/span>&lt;span class="lnt">13
+&lt;/span>&lt;span class="lnt">14
+&lt;/span>&lt;span class="lnt">15
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">get_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">requests&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">RATES_API&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">params&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="p">{&lt;/span>&lt;span class="s2">&amp;#34;from&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;USD&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;to&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="n">currency&lt;/span>&lt;span class="p">},&lt;/span> &lt;span class="n">timeout&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="mi">5&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">raise_for_status&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">()[&lt;/span>&lt;span class="s2">&amp;#34;rate&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="nd">@app.get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/&amp;lt;int:book_id&amp;gt;/price&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">book_price&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">book_id&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">currency&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">request&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">args&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;currency&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;USD&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">book&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">BOOKS&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="n">book_id&lt;/span>&lt;span class="p">]&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">rate&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">get_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="n">jsonify&lt;/span>&lt;span class="p">(&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">title&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="n">book&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;title&amp;#34;&lt;/span>&lt;span class="p">],&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">price&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="nb">round&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">book&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price_usd&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">*&lt;/span> &lt;span class="n">rate&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="mi">2&lt;/span>&lt;span class="p">),&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">currency&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="n">currency&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>依赖很明显：它调用了另一个 API。要不要打掉？取决于这次想证明什么。&lt;/p>
+&lt;p>如果目标是「整条链路协同工作」——我们的接口确实能连上汇率服务、把返回的币种和价格正确带回来——那就让它们一起跑：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;span class="lnt">8
+&lt;/span>&lt;span class="lnt">9
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="kn">import&lt;/span> &lt;span class="nn">bookstore&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="kn">from&lt;/span> &lt;span class="nn">bookstore&lt;/span> &lt;span class="kn">import&lt;/span> &lt;span class="n">app&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">client&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">app&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">test_client&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">test_book_price_in_euros_comes_back_from_the_rates_service&lt;/span>&lt;span class="p">():&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">client&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/42/price?currency=EUR&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">status_code&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mi">200&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;currency&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="s2">&amp;#34;EUR&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">&amp;gt;&lt;/span> &lt;span class="mi">0&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>注意断言只能写到 &lt;code>price &amp;gt; 0&lt;/code>：真实汇率会变，没法断言一个具体数值。这就是连真要付的代价——结果不确定，断言必须放宽。&lt;/p>
+&lt;p>如果目标是「换算逻辑本身正确」——给定某个汇率，价格是否按预期算出——那就把依赖固定住：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">test_book_price_is_converted_with_the_current_rate&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">monkeypatch&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">monkeypatch&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">setattr&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">bookstore&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;get_rate&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="k">lambda&lt;/span> &lt;span class="n">currency&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="mf">0.5&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">response&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">client&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;/books/42/price?currency=EUR&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">status_code&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mi">200&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">assert&lt;/span> &lt;span class="n">response&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;price&amp;#34;&lt;/span>&lt;span class="p">]&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="mf">6.00&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>书价 12 美元，汇率固定为 0.5，于是可以精确断言 6.00。把两段测试并排看，最有意思的细节是&lt;strong>连测试名都变了&lt;/strong>：一个叫「欧元价格从汇率服务返回」，一个叫「按当前汇率换算」。名字不是装饰，它把这条测试要证明的东西说清楚了。&lt;/p>
+&lt;p>所以顺序是：先设计「要检查什么」，再决定要不要隔离，最后让测试名、断言和这个决定保持一致。反过来做——先挑一个打桩策略，再往里塞断言——就会得到一堆看着整齐、却谁也说不清在保护什么的用例。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_2e2077c84193c3e5.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_865b27b43ce9c26d.webp 480w, https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig1_hu_2e2077c84193c3e5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>同一段接口代码，按「链路协同」与「换算逻辑」两种目的，分别走向连真与隔离两种写法&lt;/p>
+&lt;h2 id="三一张能拿去开会的判断表">三、一张能拿去开会的判断表
+&lt;/h2>&lt;p>依赖本身的特征确实会影响选择，但它是第二顺位的依据。常见的倾向是：不属于自己团队的第三方 API、响应慢、调用要花钱、结果不稳定、有副作用，这些更适合被隔离。原因不是「第三方不可信」，而是我们无法保证它在每次运行时表现一致，而测试需要可重复。&lt;/p>
+&lt;p>但这条经验有明确的例外，而且例外正好是集成测试这个名字的由来：&lt;strong>当集成本身就是被测对象时，必须连真&lt;/strong>。参数拼错了、超时没处理、返回结构变了、鉴权头没带上——这些问题只在真实调用里出现，把依赖打掉之后，它们从测试视野里彻底消失。&lt;/p>
+&lt;p>可以把它压成一张按序执行的判断表：&lt;/p>
+&lt;ul>
+&lt;li>第一步，用一句话写出这条测试要证明的行为，写不出就先别写代码。&lt;/li>
+&lt;li>第二步，问这个行为是否包含「与外部依赖正确协作」；包含就连真，不包含就隔离。&lt;/li>
+&lt;li>第三步，若连真，确认依赖在 CI 里可用、结果是否可重复、断言该放宽到什么程度、失败时能否区分是己方还是对方的问题。&lt;/li>
+&lt;li>第四步，若隔离，确认替换的边界在哪一层、固定值从哪来、是否覆盖异常返回而只覆盖成功路径。&lt;/li>
+&lt;li>第五步，让测试名、断言强度与上述决定对齐；名字含糊就重写。&lt;/li>
+&lt;/ul>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_ddc0baf129510e41.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_deff09366bd708ae.webp 480w, https://chengxiaqiucao.github.io/post/158-integration-test-mocking/03-fig2_hu_ddc0baf129510e41.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>先定「要证明什么」，再判断被测行为是否包含协作，最后才落到连真或隔离的实现选择&lt;/p>
+&lt;h2 id="四四个常见的反模式">四、四个常见的反模式
+&lt;/h2>&lt;p>&lt;strong>按「依赖归谁」一刀切。&lt;/strong> 把「自己写的连真、别人的打掉」当规则，会在两个方向上同时出错：自己的模块之间也可能有不该被真实调用的重依赖，第三方接口也可能正是这次要验证的集成点。归谁所有不携带关于测试目的的信息。&lt;/p>
+&lt;p>&lt;strong>为了跑得快，把整条链路都打掉。&lt;/strong> 这是集成测试最常见的退化：每个外部调用都被替换，最后只剩下框架路由和一段内存里的计算，实际上变成了一条写得很重的单元测试。绿灯很快，但「服务之间能不能对得上」这个真正的问题一次也没被回答。&lt;/p>
+&lt;p>&lt;strong>只断言桩被调用，不断言结果。&lt;/strong> 验证 &lt;code>get_rate&lt;/code> 被以 &lt;code>EUR&lt;/code> 调用了一次，能证明代码走过了那行，却不能证明价格算对了。桩的调用记录适合作为辅助证据，不适合作为唯一断言——它把测试绑在了实现细节上，重构一下就红。&lt;/p>
+&lt;p>&lt;strong>测试名、断言与策略互相矛盾。&lt;/strong> 名字写着「与汇率服务集成」，实现里却把汇率写死；或者名字写着「换算正确」，断言却是 &lt;code>price &amp;gt; 0&lt;/code>。这类不一致不会让测试失败，但会让后来读的人对这条用例的可靠性作出错误判断，比缺一条测试更伤。&lt;/p>
+&lt;h2 id="五把决策交给-ai-之前先把决策写清楚">五、把决策交给 AI 之前，先把决策写清楚
+&lt;/h2>&lt;p>现在生成测试已经很容易。同一个接口，模型既能给出带桩的版本，也能给出连真的版本，两个版本通常都能跑绿。&lt;/p>
+&lt;p>问题恰恰在这里：前面整段讨论都建立在「我们知道自己要检查什么」之上，而模型并不知道。它只能从代码和提示里推断，推断不出来就按自己的偏好选一种。于是团队拿到的不是「我们决定的隔离边界」，而是「模型替我们做的默认选择」——而且这个选择被包在一段看起来很专业的代码里，评审时极难察觉。&lt;/p>
+&lt;p>要让它真正可用，提示里至少要把三件事说明白：&lt;/p>
+&lt;ul>
+&lt;li>被测行为：这条测试要证明的是链路协同，还是换算逻辑，或者其他。&lt;/li>
+&lt;li>隔离边界：哪些依赖必须真实调用，哪些必须固定，固定的取值从哪来。&lt;/li>
+&lt;li>断言依据：期望值为什么是这个数，连真时允许放宽到什么程度。&lt;/li>
+&lt;/ul>
+&lt;p>把这三句写进提示，再让模型生成两种版本、由人来挑，效率会高很多；不写，就等着拿到一份「替你决定好了」的代码。工具能替我们写测试，不能替我们承担选择的后果。&lt;/p>
+&lt;h2 id="六结语">六、结语
+&lt;/h2>&lt;p>争论「集成测试该不该 mock」之所以没有终点，是因为它把一个设计问题当成了一个工具问题。隔离所要服务的目标始终只有一个：让测试明确地检查某一件我们真正在意的事。&lt;/p>
+&lt;p>先写下那件事，再决定边界，最后让测试名和断言替这个决定作证。做到这一点，用不用桩、用哪个库、AI 生成还是手写，都只是实现细节。&lt;/p></description></item></channel></rss>

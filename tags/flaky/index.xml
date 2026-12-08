@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Flaky on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/flaky/</link><description>Recent content in Flaky on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Mon, 07 Dec 2026 21:19:25 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/flaky/index.xml" rel="self" type="application/rss+xml"/><item><title>Playwright V1.65 独占锁功能的应用</title><link>https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/</link><pubDate>Mon, 07 Dec 2026 21:19:25 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/cover.webp" alt="Featured image of post Playwright V1.65 独占锁功能的应用" />&lt;p>两个测试共用一个账号互相干扰时，办法是给每个测试分自己的数据。有些共享的东西没法这么切：一个测试重启测试服务器，另一个把全应用的某个设置重置，当时在跑的每个测试都感觉得到。&lt;/p>
+&lt;p>通常的解法是串行跑全部测试。能用，但整套测试变慢。&lt;code>Playwright&lt;/code> 1.65 给了一个更小的工具：内置独占锁。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-ts" data-lang="ts">&lt;span class="line">&lt;span class="cl">&lt;span class="nx">test&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s1">&amp;#39;restart the server&amp;#39;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="p">{&lt;/span> &lt;span class="nx">lock&lt;/span>&lt;span class="o">:&lt;/span> &lt;span class="s1">&amp;#39;-exclusive-&amp;#39;&lt;/span> &lt;span class="p">},&lt;/span> &lt;span class="kr">async&lt;/span> &lt;span class="p">()&lt;/span> &lt;span class="o">=&amp;gt;&lt;/span> &lt;span class="p">{&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="c1">// 它跑的时候，别的测试都不跑
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="c1">&lt;/span>&lt;span class="p">});&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>加了锁的测试只在没有其他测试运行时才启动；它没结束前，别的测试不启动。其余测试继续彼此并行。&lt;/p>
+&lt;h2 id="一个会失忆的服务器">一个会失忆的服务器
+&lt;/h2>&lt;p>演示服务器把笔记放在内存里，重启就清空。重启后 1.5 秒内返回 503，意思是“忙，稍后再试”。六个笔记测试各自写一条笔记、等 1 秒、再读回来；第七个测试重启服务器，等到它重新响应。&lt;/p>
+&lt;p>配置里开三个 worker，也就是三个测试进程同时跑。&lt;code>fullyParallel: true&lt;/code> 让每个测试都能单独调度，哪怕写在同一个文件里。&lt;code>webServer&lt;/code> 在测试开始前把笔记服务器拉起来。JSON reporter 记下每个测试的开始时间和时长，时间线就从这些报告里来。&lt;/p>
+&lt;h2 id="没加锁时坏的是旁边的三个测试">没加锁时，坏的是旁边的三个测试
+&lt;/h2>&lt;p>同一份文件去掉 &lt;code>{ lock: '-exclusive-' }&lt;/code>，三次运行结果一致：笔记 d、e、f 失败，四个通过。第一次运行里，两个失败是“期望 200，收到 503”，第三个是“期望 201（保存成功），也收到 503”。具体哪一行报错取决于时序：保存或读回撞上 503 都有可能。&lt;/p>
+&lt;p>时间线说明了原因。a、b、c 在 0.00 到 1.05 秒通过；重启测试从 1.08 跑到 2.96；d 和 e 也从 1.08 开始，2.09 失败；f 在 2.36 到 2.39 失败。重启紧挨着 d 和 e 启动，先把它们的笔记清掉，读回时回 503；f 在忙窗里启动，保存当场吃 503。&lt;/p>
+&lt;p>更该看的是通过的那一个：重启本身成功了。失败出现在三个什么都没做错的测试上。放到真实套件里，这看起来就是随机失败，而且失败在错误的地方。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig1_hu_26d614424a2cbe03.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig1_hu_ce8742d0d5fbdc28.webp 480w, https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig1_hu_26d614424a2cbe03.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜重启与相邻测试互相打断&lt;/p>
+&lt;h2 id="加锁后重启排到队尾">加锁后，重启排到队尾
+&lt;/h2>&lt;p>把 &lt;code>{ lock: '-exclusive-' }&lt;/code> 放回去，三次运行全绿：7 通过，4.4 秒。a、b、c 在 0.00 到 1.05 通过，d、e、f 在 1.07 到 2.09 通过，重启从 2.10 独自跑到 3.99。没有任何测试与它重叠。&lt;/p>
+&lt;p>它在文件里排第四，却最后才跑。每次 worker 空出来，&lt;code>Playwright&lt;/code> 都先启动另一条笔记测试；重启一直等到没有其他测试在跑。另一次运行把重启挪到文件开头，它就从 0.00 到 1.91 第一个独自跑完，六个笔记测试随后并行。&lt;/p>
+&lt;p>所以锁决定的是“单独”，不是“什么时候”。文档只保证它在没有其他测试运行时启动。如果别的测试需要先有一个全新的服务器，锁不会替你安排顺序。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig2_hu_949546a177f47b10.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig2_hu_d498cbd2b872b5dd.webp 480w, https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig2_hu_949546a177f47b10.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜加独占锁后重启排到队尾独自跑&lt;/p>
+&lt;h2 id="默认模式下锁会锁住整个文件">默认模式下，锁会锁住整个文件
+&lt;/h2>&lt;p>文档里有一条重要提示：在 default 和 serial 模式下，一个文件的测试在同一个 worker 里逐个跑，于是任何测试上的锁都会被整个文件持有。&lt;/p>
+&lt;p>两个文件能说明后果。一个文件放笔记 a、b 和上了锁的重启，另一个放笔记 x、y。默认模式不加锁，两个文件并行，4.4 秒。默认模式加锁，五个测试在一个 worker 里排成一列，6.4 秒。默认模式加锁、但把该文件设成并行，笔记先跑，重启随后独自跑，4.4 秒。&lt;/p>
+&lt;p>也就是说，默认模式下锁让整个文件变成独占，连 a 和 b 也变得旁边没人。只想锁住那一个测试，就在配置里设 &lt;code>fullyParallel: true&lt;/code>，或者在那个文件里加一行 &lt;code>test.describe.configure({ mode: 'parallel' })&lt;/code>。&lt;/p>
+&lt;p>&lt;code>mode: 'serial'&lt;/code> 是另一件工具：它让文件内测试按顺序、在一个 worker 里跑，一个失败后面就跳过，为彼此有依赖的测试准备，文档并不推荐。serial 也不会暂停别的文件。一次运行里，重启待在 serial 文件里、没有锁，另一个文件里的笔记 x、y 在重启期间照跑，两条都收到 503，结果 2 失败 2 通过。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig3_hu_c6d12308ac1429e5.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig3_hu_600be8f0c079be63.webp 480w, https://chengxiaqiucao.github.io/post/190-w12-playwright-exclusive-lock/w12-fig3_hu_c6d12308ac1429e5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜默认锁整文件，并行配置才只锁一条&lt;/p>
+&lt;h2 id="重试和分片各有边界">重试和分片各有边界
+&lt;/h2>&lt;p>重试是失败后的第二次尝试。九条笔记加一个故意第一次失败的重启，允许一次重试。第一次尝试在九条笔记之后独自跑，重试也独自跑在新 worker 上。&lt;code>Playwright&lt;/code> 把这个测试标成 flaky：先失败，后通过。通过的重试仍值得看一眼。&lt;/p>
+&lt;p>分片用 &lt;code>--shard=1/2&lt;/code> 这样的参数把套件拆到多台机器。锁能跨文件、worker 和 project 生效，但每个分片是各自独立的一次运行，彼此不等。同一台机器上两个分片共用一个服务器：分片 1 在自己那轮里把锁住的重启第一个独自跑完；分片 2 的三条笔记同时跑，全部收到 503 失败。分片共享测试服务器时，锁保护不了它——给每个分片自己的服务器，或者把重启放进单独的 CI 任务、单独一个构建步骤。&lt;/p>
+&lt;p>命名锁从 1.63 起可用：共享同一个锁名的测试永不同时跑，其余照常并行。一个测试可以持多个锁，比如 &lt;code>lock: ['database', 'external-api']&lt;/code>，要全部空闲才跑。1.64 起，&lt;code>test.describe.configure({ lock: 'user-settings' })&lt;/code> 能给整个文件或分组加命名的锁。文档建议：只有少数测试碰同一个共享东西时用命名锁；测试一旦有别的东西在跑就坏，用 &lt;code>-exclusive-&lt;/code>，重启服务器或测速都属于这一类。&lt;/p>
+&lt;h2 id="什么时候别用">什么时候别用
+&lt;/h2>&lt;p>数据能分开时别用，分自己的数据就不需要等待。很多测试都需要它时，锁住一个测试意味着别的都不跑——演示里那段独占是 1.9 秒。分片或独立任务共享资源时别指望它，锁只看得见自己这一轮。&lt;/p>
+&lt;p>选择其实很朴素：一两个会重启或重置环境的测试，用锁；更大的一组、有自己的 setup，挪到单独的 project，用 project 依赖让它在主测试之后跑。演示在 Node.js 24 上跑，&lt;code>Playwright&lt;/code> 1.65 支持 Node.js 22、24 和 26。建三个文件，装上 &lt;code>@playwright/test@1.65.0&lt;/code>，跑 &lt;code>npx playwright test&lt;/code>，应该看到 7 通过；把重启测试上的锁删掉再跑，应该看到三个失败。具体秒数因机器而异，演示里的等待是手调的，为的是让重叠每次都发生——它展示的是重启怎么打到旁边的测试，不是在统计这种事多常见。即然 CI 布署里并行度就是速度，把锁只给真正改变全局状态的那一两条测试，其余的继续并行。&lt;/p></description></item><item><title>AI时代，测试的价值，正在从写用例变为判断该信什么</title><link>https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/</link><pubDate>Fri, 04 Dec 2026 13:08:18 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/cover.webp" alt="Featured image of post AI时代，测试的价值，正在从写用例变为判断该信什么" />&lt;p>两年前，一周里测的东西有一半还不存在。现在测的功能，每次运行的输出都不一样，答案变了不等于答案错了。测 &lt;code>agent&lt;/code> 写的代码，还要测那个 &lt;code>agent&lt;/code> 报出的&lt;strong>绿灯&lt;/strong>到底证明了什么：断言是不是被悄悄放宽到刚好能通过。跑一遍就信结果，已经行不通了。被测的东西本身不稳定时，一次干净的通过几乎说明不了什么。&lt;/p>
+&lt;p>这些不是猜的。有人把几个编码 agent 当一个小团队用，还用这几个 agent 做了一整款手机游戏。所以被问起 &lt;code>AI&lt;/code> 会不会抢走测试的工作，能拿来回答的是眼前这一周，不是从哪儿听来的预测。工作不会消失，它在变，变化已经摆在眼前：&lt;code>AI&lt;/code> 产出更多、更快，价值就转移到决定该信什么的人身上。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig1_hu_2ea63f9671e8ec2f.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig1_hu_a2f4a357b822063a.webp 480w, https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig1_hu_2ea63f9671e8ec2f.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜时间从写用例，挪到了判断与梳理&lt;/p>
+&lt;h2 id="这一周到底变了什么">这一周到底变了什么
+&lt;/h2>&lt;p>几年前，一天里大量时间是机械活：写测试用例、列边界场景、造测试数据、一行行读日志、第几十次写同一类脚本。&lt;code>AI&lt;/code> 在这部分真好用，想都不想就交出去。给一个功能起草场景，从一千行日志里挑出要紧的那行，在一批 &lt;code>flaky&lt;/code> 失败里找共性，写测试的初稿，解释一个没见过的错误。速度快，不会烦，也把人腾出来了。&lt;/p>
+&lt;p>没接手的，是那份一直才是真活儿的部分。&lt;code>AI&lt;/code> 几秒钟递过来一串结账场景，却说不出哪些对这个产品要紧、每个背后真正的风险是什么、要给多少证据才敢说可以发。写一个能通过、却在悄悄测错东西的测试，倒是很乐意。看着屏幕，感觉不出哪里不对。做游戏时，&lt;code>agent&lt;/code> 能证明后端是对的，却说不出通关画面显得单薄，也说不出在小手机上拇指点某个按钮太费劲。那部分归人，一直归人。&lt;/p>
+&lt;p>所以这一天换了形状：少打字，多做决定。分工大致分成两栏。&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>AI&lt;/code> 强、交出去的：起草测试场景和边界清单；梳理日志和海量数据；写测试或测试数据的初稿；在 &lt;code>flaky&lt;/code> 失败里找规律；解释一个错误或总结一次发布。&lt;/li>
+&lt;li>需要人、自己留着的：决定哪些场景对这个产品真的重要；视觉和手感那一下，这块屏幕到底对不对；真实端到端的用户流程，也就是人实际怎么走过来；探索性测试，找到没人写下来的风险；以及那个决定，这东西够不够好，能不能发。&lt;/li>
+&lt;/ul>
+&lt;p>&lt;code>AI&lt;/code> 拿走了机械的那一半，把一直更该做的那一半，更多地交还到人手里。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig2_hu_320a1a0017080bdc.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig2_hu_8c0307ee7630e6eb.webp 480w, https://chengxiaqiucao.github.io/post/185-w01b-future-of-qa/08-fig2_hu_320a1a0017080bdc.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜新的待测对象，正从 AI 功能里长出来&lt;/p>
+&lt;h2 id="ai-带来的新活">AI 带来的新活
+&lt;/h2>&lt;p>更有意思的变化不是 &lt;code>AI&lt;/code> 帮着测，而是 &lt;code>AI&lt;/code> 把新东西推到了面前，那些东西几年前几乎不存在。&lt;/p>
+&lt;p>产品里的 &lt;code>AI&lt;/code> 功能。当一个功能的输出是生成的、不是固定的，过去“预期结果等于某个确切字符串”的习惯就失效了。同一个输入每次可能给出略不同的答案，而不同不等于错。由于要测的是行为可不可接受，不是有没有匹配某个存好的值，这是一门实打实不同的技能。&lt;/p>
+&lt;p>会自己行动的软件。更多产品里住着一个 &lt;code>agent&lt;/code>，替用户做动作，不只是回答问题。两个习惯能让人不出错：同一个场景反复跑，因为对不稳定东西，一次好的通过说明不了多少；以及测护栏，而不是测 &lt;code>agent&lt;/code> 的美好意图。真正在意的是，当 agent 被说服去试的时候，坏事会不会发生，所以查的是底层系统会不会自己拒绝那个危险动作。&lt;/p>
+&lt;p>代码本身。现在更多代码是 &lt;code>AI&lt;/code> 写的，而这类代码有它的特征：通常干净，通常能跑，即使错了也听着自信。见过一个 agent 靠放宽断言&lt;strong>修好&lt;/strong>了一个失败的测试，使结果变绿，而 bug 原封不动留在那儿。所以评审得像评审一个手快又积极的初级同事：读 &lt;code>diff&lt;/code>，不读摘要；在相信那个修复之前，先让 agent 把失败现场摆出来。&lt;/p>
+&lt;p>这些都不稀奇，就是本来就有的测试直觉，指向了一类新东西。但它们是真活，已经在做这些的测试人员，看起来会像是早有先见。&lt;/p>
+&lt;h2 id="给担心的测试者的话">给担心的测试者的话
+&lt;/h2>&lt;p>如果你读到这里，正为自己位置有点紧张，这里说一下真正相信的，不只是为了安慰人。&lt;/p>
+&lt;p>&lt;code>AI&lt;/code> 拿走的那部分测试，本来就从来不是你。没人入这行是因为热爱第十次写同一条回归脚本。剩下的那部分，判断什么是风险、注意到没人指定的东西、判断这东西到底好不好、做那个能说“还不行”并讲清为什么的人，一直才是这门手艺。由于现在人人手上都有一台能飞快产出大量像样输出的机器，这部分正在变得更值钱，不是更不值钱。&lt;/p>
+&lt;p>总得有人分得清有用的证据和自信的胡说。那个人，就是好的测试人员。&lt;/p>
+&lt;p>即然要学，不建议一次学完所有东西，那正是让人卡死的做法。从离你已经在交付的东西最近的地方开始。&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>API&lt;/code>。如果团队天天围着 &lt;code>API&lt;/code> 转，就把 API 和服务测试钻深。&lt;/li>
+&lt;li>手机。如果产品在手机上，就学真机和网络测试，不只是模拟器。&lt;/li>
+&lt;li>发布。如果发布很痛苦，就搞懂你的布署流水线和怎么决定哪个测试什么时候跑。&lt;/li>
+&lt;li>和 agent 一起工作。不管做什么，真正学会指挥一个 &lt;code>agent&lt;/code>，因为做得好的人会脱颖而出。&lt;/li>
+&lt;/ul>
+&lt;p>不必门门精通，贪多只会让你停住。挑一个，扎下去，其它的以后再说。&lt;/p>
+&lt;p>QA 的未来，不是测试人员对 &lt;code>AI&lt;/code>。在实际工作里，那是一种搭档关系：机器做快的、机械的、大量的活，人做判断。宁可驾驶这些工具，也不想被这些工具碾过，而留在驾驶座上的办法就是判断力。&lt;/p>
+&lt;p>让你有价值从来不是你能写多少测试，而是当你说“好了”时团队能信你，当你说“还不行”时他们更信你。&lt;code>AI&lt;/code> 不做这件事，只让这件事更要紧。&lt;/p>
+&lt;p>所以别想着打字比机器快。去练 &lt;code>AI&lt;/code> 复制不了的判断。挑离你做东西最近的那个领域，扎下去，学着和 &lt;code>agent&lt;/code> 一起工作。然后，继续做房间里那个敢说软件到底好不好的人。这样的测试人员有未来，这一点不用担心。&lt;/p></description></item><item><title>被重试掩盖的失败：把 CI 里"第二次通过"变成可排查的缺陷队列</title><link>https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/</link><pubDate>Wed, 04 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/cover.webp" alt="Featured image of post 被重试掩盖的失败：把 CI 里"第二次通过"变成可排查的缺陷队列" />&lt;p>一次失败、一次通过、最终绿灯。这是大多数启用自动重试的 CI 流水线每天产生的结果，也是最容易丢失信息的结果：失败的那次尝试在日志里被覆盖、在成功任务的清理中被删除，团队只看到&amp;quot;这次构建是绿的&amp;quot;。真正的问题在于，能让第二次通过的原因往往不是&amp;quot;随机抖动&amp;quot;，而是某个具体的状态、时序或数据条件——它同样会在生产环境里被用户撞上。&lt;/p>
+&lt;p>有一套做法值得完整拆解：在测试套件结束时把每次重试写成结构化记录并单独留存，按周汇成一份按影响面排序的清单，再让编码代理沿着记录进入代码去定位根因。它不追求&amp;quot;让 CI 更绿&amp;quot;，而是反过来，把被重试压下去的失败重新暴露出来。&lt;/p>
+&lt;h2 id="第一步让失败的那次尝试活过成功清理">第一步：让失败的那次尝试活过成功清理
+&lt;/h2>&lt;p>多数 CI 配置会在任务成功后删除应用日志与诊断产物，这是合理的成本控制，但恰好会删掉排查间歇性失败最需要的证据。解决办法不是保留全部日志，而是在套件结束时，为每个发生过重试的测试节点写一个很小的 JSON 文件：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;span class="lnt">8
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-json" data-lang="json">&lt;span class="line">&lt;span class="cl">&lt;span class="p">{&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;id&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;./spec/features/report_spec.rb[1:2]&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;location&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;./spec/features/report_spec.rb:20&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;description&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;renders a synthetic report&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;failed_attempts&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="mi">1&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;final_result&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;passed&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nt">&amp;#34;first_error&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span> &lt;span class="s2">&amp;#34;expected the default window size&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="p">}&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>里面有两个字段值得单独说。&lt;code>id&lt;/code> 是测试框架给出的唯一示例编号，&lt;code>location&lt;/code> 是源码行号。共享示例（shared examples）会让多个不同测试用例指向同一行，只按行号聚合会把互不相关的失败合并成一团，两个都留才能正确分组。&lt;/p>
+&lt;p>这份 JSON 要写到一个&lt;strong>独立于成功任务清理范围&lt;/strong>的目录，并作为构建产物上传。以常见的 CI 服务为例，只需要在配置里加一行把该目录声明为 artifacts；换任何 CI 平台，等价机制都能做到。核心约束只有一条：即便这次测试最终通过，重试历史也必须保留下来。&lt;/p>
+&lt;p>重试策略本身也要写清楚：普通用例给一次重试，涉及 JavaScript 浏览器的用例给两次。次数不是重点，重点是&lt;strong>每次重试都要留下为什么结果会变&lt;/strong>的线索。单纯增加重试次数只会让报告更安静，不会回答问题。&lt;/p>
+&lt;h2 id="第二步把记录汇成一份有优先级的周度队列">第二步：把记录汇成一份有优先级的周度队列
+&lt;/h2>&lt;p>有了记录，下一步是聚合。一个定时任务通过 CI 平台 API 读取过去一周的重试产物，按示例编号分组，然后按&lt;strong>出现过&amp;quot;先失败后通过&amp;quot;的不同流水线数量&lt;/strong>降序排列。&lt;/p>
+&lt;p>这里有个容易做错的细节：同一个流水线里某用例失败两次，排名只算一条流水线。因为排序想衡量的是&amp;quot;这个不稳定问题影响过多少次独立构建&amp;quot;，而不是&amp;quot;它一共失败了多少次&amp;quot;。同时保留首次错误信息、分支名与失败尝试次数，供后续阅读。&lt;/p>
+&lt;p>还有一类要单独计数：&lt;strong>所有尝试都失败&lt;/strong>的用例。这个区分只描述观测到的运行结果，并不等于&amp;quot;根因是确定性的&amp;quot;——一个间歇性问题同样可能把重试次数耗尽，所以不能据此把两类问题贴上不同标签。&lt;/p>
+&lt;p>当某个示例超过设定的周度预算阈值时，让摘要任务本身失败，借用团队已有的 CI 失败通知把清单推到人面前。此时把报告交给能读取代码仓库与构建产物的编码代理，就进入定位环节。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig1_hu_83cb9ef2bd28c4d1.webp"
+width="1024"
+height="820"
+srcset="https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig1_hu_ed4aa59c7fcf933b.webp 480w, https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig1_hu_83cb9ef2bd28c4d1.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="124"
+data-flex-basis="299px"
+>
+&lt;/p>
+&lt;p>重试记录从产生、留存到形成周度优先级队列的完整链路&lt;/p>
+&lt;h2 id="第三步看清第二次为什么通过四个真实案例">第三步：看清&amp;quot;第二次为什么通过&amp;quot;——四个真实案例
+&lt;/h2>&lt;p>下面几类问题有个共同点：重试并不是让测试自己恢复了，而是&lt;strong>重试机制顺手重置了出错的那个状态&lt;/strong>。如果不看第一次失败，根本不会知道产品里有缺陷。&lt;/p>
+&lt;h3 id="浏览器重启抹掉了上一个用例留下的窗口尺寸">浏览器重启抹掉了上一个用例留下的窗口尺寸
+&lt;/h3>&lt;p>一组截图比对失败，报的是截图尺寸变化，重试通常就过了。根因在更早的用例：计费相关测试把浏览器窗口改成了非默认尺寸，却没有还原，后面的截图用例继承了这个 viewport。而重试配置会在重跑前重启浏览器，窗口回到默认尺寸，于是第二次通过。&lt;/p>
+&lt;p>修复方式是在每个浏览器用例开始前显式设定默认窗口尺寸，需要其他尺寸的用例自己再改。这个案例里，&amp;ldquo;重试通过了&amp;quot;恰好提供了关键线索：既然换一个新浏览器就好，说明状态是外部带进来的，不是被测逻辑自己恢复的。&lt;/p>
+&lt;h3 id="一个撇号打断自动生成的-curl-命令">一个撇号打断自动生成的 cURL 命令
+&lt;/h3>&lt;p>某仪表盘会根据模板 schema 生成示例 cURL 命令，测试用生成数据执行这些命令。生成的假姓名里偶尔带撇号，而内联命令用单引号包住 JSON 请求体——撇号提前结束了 shell 字符串，命令就断了。下一次尝试生成了另一个名字，命令又能跑通。&lt;/p>
+&lt;p>同一功能还有一个可下载的 Bash 脚本，把 JSON 放在带引号的 heredoc 里，却错误地套用了为单引号参数准备的转义，结果改坏了请求体。两处需要完全不同的处理：内联命令要为 shell 上下文转义撇号，heredoc 里的 JSON 则必须原样保留。&lt;/p>
+&lt;p>对应的回归测试很值得借鉴：把 &lt;code>curl&lt;/code> 替换成一个函数，在 Bash 里真实执行生成的脚本，用该函数捕获本该发出的请求体，再解析校验原始值，全程不发起网络请求。用 &lt;code>Editor's proof&lt;/code> 这类带撇号的合成值回放修复前后两个版本：修复前内联命令在 Bash 里直接失败，可下载脚本能跑但请求体无法解析为 JSON；修复后两者都保留了原文。&lt;/p>
+&lt;p>这里最容易被选错的&amp;quot;捷径&amp;quot;是改测试数据、不让姓名里出现撇号。那会让测试更稳定，同时让产品对所有合法输入继续出错。&lt;/p>
+&lt;h3 id="临时文件在渲染进程读取前被回收">临时文件在渲染进程读取前被回收
+&lt;/h3>&lt;p>一个内联的 HTML 转 PDF 渲染器，会把页眉页脚 HTML 写入临时文件，再把路径交给渲染进程。代码在构造命令时把临时文件对象放在局部变量里；方法返回后，命令字符串还留着路径，但已经没有任何引用持有那个对象。&lt;/p>
+&lt;p>Ruby 的 &lt;code>Tempfile&lt;/code> 把清理挂在垃圾回收上。如果 GC 恰好在渲染进程打开文件之前触发，文件就已经不在了。测试是否通过，取决于垃圾回收发生的时机——这是最典型的&amp;quot;看似随机&amp;quot;的失败。&lt;/p>
+&lt;p>修复是把页眉页脚对象保存在服务实例上，直到渲染完成，再在 &lt;code>ensure&lt;/code> 块里关闭并删除。回归测试在&amp;quot;构造命令&amp;quot;与&amp;quot;模拟渲染进程读取文件&amp;quot;之间&lt;strong>强制触发 GC&lt;/strong>，断言文件内容仍然可读、且结束后被清理。主动制造确定性的失败条件，比等着在某个 PDF 用例里&amp;quot;撞运气&amp;quot;要可靠得多。&lt;/p>
+&lt;h3 id="冻结了-ruby-的时钟redis-的时钟还在走">冻结了 Ruby 的时钟，Redis 的时钟还在走
+&lt;/h3>&lt;p>限流测试用的计数器按固定时间窗口统计。用例一旦跨过窗口边界，请求就被计到新窗口里，预期阈值永远达不到。第一版修复是冻结进程时钟，但计数器存在 Redis 里并带过期时间，Redis 仍在按真实时间流逝。如果在窗口末尾附近冻结，计数器的剩余存活时间极短，问题依旧。&lt;/p>
+&lt;p>最终做法是冻结在整点起始处，与这批用例使用的时间窗口对齐，让计数器拥有完整过期周期；同时仍需保证用例在该周期内跑完。这个案例的价值在于：评审在第一版修复之后发现了第二个时钟，第一次的解释只覆盖了系统里的一半计时机制。&lt;/p>
+&lt;p>同一轮排查还带出另外几类问题：数据库清理开始时后台 worker 仍在运行、测试辅助函数对共享时钟库的冻结状态相互覆盖、样本数据生成器用真值判断跳过了下界为零时的边界调整（在 JavaScript 里 0 是 falsy，但它在这个 schema 里是合法下界）。每一类都属于&amp;quot;重试会让它消失、用户却可能遇到&amp;quot;的范畴。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig2_hu_81b443d809eab84c.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig2_hu_2bea94c3ea199544.webp 480w, https://chengxiaqiucao.github.io/post/147-flaky-retry-ci-digest/01-fig2_hu_81b443d809eab84c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>四类被重试掩盖的真实缺陷：状态泄漏、转义上下文、对象生命周期、双时钟&lt;/p>
+&lt;h2 id="第四步给编码代理划清任务边界">第四步：给编码代理划清任务边界
+&lt;/h2>&lt;p>把周度报告交给编码代理时，任务描述应当明确到可验收，而不是&amp;quot;帮忙看看这些失败&amp;rdquo;。一套可复用的要求是：&lt;/p>
+&lt;ul>
+&lt;li>找到对应的 CI 运行记录并读取失败产物，沿着测试代码追到应用代码；&lt;/li>
+&lt;li>能在本地复现的先复现，再补一条回归测试，要求修复前失败、修复后通过；&lt;/li>
+&lt;li>互不相关的根因拆成独立提交，便于逐条评审与回滚；&lt;/li>
+&lt;li>跑完受影响的检查并自查 diff，无法复现的项目明确列出，不得含糊带过；&lt;/li>
+&lt;li>推送之前停下来等待人工审批。&lt;/li>
+&lt;/ul>
+&lt;p>之所以强调&amp;quot;产物与代码要一起读&amp;quot;，是因为单看任一边都得不出结论：截图尺寸不匹配本身解释不了 viewport 是被谁改的，文件不存在本身解释不了那个 Ruby 对象为什么会变成可回收状态。代理真正的价值是把这两类信息串起来，而不是替代人做最终判断。&lt;/p>
+&lt;p>排查结论里凡是&amp;quot;后续开发必须遵守&amp;quot;的规则，写进离代码最近的 &lt;code>AGENTS.md&lt;/code>（或等价的团队约定文件）。比如&amp;quot;浏览器用例可以改自己的 viewport，但下一个用例必须从已知尺寸开始&amp;quot;——setup 代码负责强制，注释负责解释原因。更进一步，能把规则做成静态检查的就别靠记忆：为常见的 flaky 写法补一条自定义 lint 规则，让 CI 直接拦下，比指望有人记得半年前那次排查更有效。&lt;/p>
+&lt;h2 id="落地清单">落地清单
+&lt;/h2>&lt;p>如果你的套件已经在重试，不必先重构整套体系，按下面的顺序做即可：&lt;/p>
+&lt;ol>
+&lt;li>在套件结束时为每次重试写一条结构化记录，字段至少包含唯一示例编号、源码位置、失败尝试次数、最终结果和首次错误；&lt;/li>
+&lt;li>把记录放到成功任务清理不到的目录，并配置为构建产物上传；&lt;/li>
+&lt;li>每周按&amp;quot;出现过先失败后通过的不同流水线数&amp;quot;聚合排序，设一个预算阈值，超了就让摘要任务失败并通知；&lt;/li>
+&lt;li>挑一条反复出现的问题，要求给出&amp;quot;第二次为什么通过&amp;quot;的明确解释，而不是简单加重试次数；&lt;/li>
+&lt;li>修复必须附带能确定性复现的回归测试，审查通过后再合入常规 CI、QA 与发布流程。&lt;/li>
+&lt;/ol>
+&lt;p>这套流程目前还没有公开的工时节省数据，修复轮次也太新，暂时无法判断长期能把复发率压到多少，后续几周的周报才能回答。但它的直接效果已经很清楚：过去需要人专门腾出半天去追、且经常追到一半线索就消失的问题，现在可以在启动排查后并行去做别的事，回来只需评估解释是否成立、审查改动是否合理。&lt;/p>
+&lt;p>也正因如此，代理写出的代码质量变得更重要：一个可复现的失败、一条断言真实意图的测试，是它能锚住的具体目标。而把重试历史保留下来，等于把更多这类目标摆到了桌面上。&lt;/p></description></item><item><title>移动端 E2E 为什么会 flaky：四种 Web 测试遇不到的失效模式</title><link>https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/</link><pubDate>Wed, 28 Oct 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/cover.webp" alt="Featured image of post 移动端 E2E 为什么会 flaky：四种 Web 测试遇不到的失效模式" />&lt;p>重试不是修复。加长超时不是修复。隔离清单不是修复。那个团队共用的、专门用来发&amp;quot;已知不稳定，忽略即可&amp;quot;的 Slack 频道，更不是修复。&lt;/p>
+&lt;p>这些话大多数测试团队都认同，但真正的问题在于：移动端 E2E 测试之所以不稳定，原因和 Web 测试根本不是同一类；而每一个从 Web 玩法里借来的解法，都会让问题在结构上持续恶化。&lt;/p>
+&lt;p>一个反复出现的过程是这样的：一个团队接手端到端测试套件，测试开始失败时加自动重试，重试不够就把超时调长，最后彻底不再信任这套用例。CI 变红时没人去看，也没人知道那是真的缺陷还是&amp;quot;又是一个普通的周二&amp;quot;。&lt;/p>
+&lt;p>这不是纪律问题。问题在于移动端 E2E 有四种 Web 端根本不存在的失效模式，而 Web 优先的修复思路，把错误的心智模型一起搬了过来。&lt;/p>
+&lt;h2 id="移动端的不稳定是一个不同的问题">移动端的不稳定是一个不同的问题
+&lt;/h2>&lt;p>Web 自动化跑在浏览器里。浏览器是一个沙箱化的、大体确定性的环境：DOM 可查询、动画可关闭、网络请求可拦截、渲染引擎跨运行表现可预测。Web 测试不稳定时，原因也早已被研究清楚——异步等待、测试顺序依赖、共享状态污染，任何一本测试教材都会讲到。&lt;/p>
+&lt;p>移动端自动化跑在一整个操作系统之上，这一差别改变了所有从 Web 测试借来的假设。&lt;/p>
+&lt;p>一个移动应用测试必须应付测试脚本从未触发过的系统级中断；必须应付一个&amp;quot;点击时机差 10 毫秒结果就不同&amp;quot;的手势模型；必须活过那些在第 47 次运行和第 1 次运行行为不同的 CI 模拟器；还必须在一个设备生态中产出一致结果——仅 Android 就横跨数千家厂商和数十个仍在活跃的操作系统版本。&lt;/p>
+&lt;p>用 Web 的解法修移动端的不稳定，就像拿汽车刹车维修手册去诊断飞机液压系统故障：词汇是重叠的，物理规律不是。&lt;/p>
+&lt;p>针对 Web 成因的那些修复（统一异步等待模式、隔离测试状态、强制测试顺序）对 Web 的问题是对的。放到移动端，它们大概只能解决一半问题，另一半的成因不同，需要不同的解法。&lt;/p>
+&lt;p>从数据看，这个问题并没有随着工具成熟而好转。一份覆盖三年、超过一千万次构建的移动开发行业报告显示，报告测试不稳定的移动团队比例从 2022 年的 10% 上升到 2025 年的 26%。流水线越复杂，不稳定越严重。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/05-fig1_hu_a35256f31869fbc3.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/05-fig1_hu_53f7eb880eafdad6.webp 480w, https://chengxiaqiucao.github.io/post/145-mobile-e2e-flakiness/05-fig1_hu_a35256f31869fbc3.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>上半：模拟器响应能力随运行推进持续劣化；下半：手势时序的判定边界并不等距&lt;/p>
+&lt;h2 id="四种-web-测试从未见过的失效模式">四种 Web 测试从未见过的失效模式
+&lt;/h2>&lt;h3 id="一模拟器行为漂移">一、模拟器行为漂移
+&lt;/h3>&lt;p>CI 流水线跑在模拟器上，不是真机。模拟器是硬件的软件模拟，和任何运行在资源受限 CI 环境中的软件一样，它的行为会在&lt;strong>单次测试运行的过程中&lt;/strong>持续劣化。&lt;/p>
+&lt;p>套件刚开始时模拟器响应良好：GPU 加速是热的、内存干净、虚拟 CPU 有余量。四十个用例之后，同一个模拟器可能正处在内存压力下、虚拟 CPU 正在降频，或者因为事件队列积压而开始丢弃手势事件。测试代码一模一样，环境已经漂了。&lt;/p>
+&lt;p>Web CI 环境没有同等规模的问题，因为浏览器实例轻量且无状态。而模拟器跑的是一整个移动操作系统：摄像头驱动、蓝牙协议栈、网络模拟、GPS 模拟——哪怕你的测试只碰了一个登录页面，这些也全都在跑。&lt;/p>
+&lt;p>典型症状是：稳定通过的位置 1–15 的用例，到了位置 30–50 开始间歇性失败。开发者的反应是加重试；重试偶尔有效，因为第二次尝试恰好赶上模拟器状态稍好的时刻；而根因——模拟器在运行中途改变了行为——从未被处理。&lt;/p>
+&lt;h3 id="二手势时序敏感">二、手势时序敏感
+&lt;/h3>&lt;p>移动端交互的本质是手势。一次轻点不是一次点击，一次滑动不是一次滚动，这个差别比听起来重要得多。&lt;/p>
+&lt;p>浏览器点击会触发一组离散事件（mousedown、mouseup、click），DOM 以可预测的方式处理。移动端手势则是一串带有时间属性的触摸事件流，由操作系统结合上下文解释：按住 100 毫秒是轻点，按住 500 毫秒会触发长按上下文菜单；一次起手位置偏左 5 像素的滑动，在特定设备或系统版本上可能被识别成滚动而不是滑动。&lt;/p>
+&lt;p>自动化框架确实暴露了手势 API，但底层时序行为因 iOS 与 Android 而异、因系统版本而异、也因模拟器与真机而异。一条在本地模拟器上稳定的手势命令，可能在一台虚拟化特征不同的 CI 宿主机上失败。长列表往往最先暴露这种差异，因为一次快速滑动跨越的行数每次都不同——这也是为什么无限滚动的测试通常会一次只滑一步、然后等目标单元格出现。&lt;/p>
+&lt;p>Web 没有这个问题，点击事件在浏览器层被抽象掉了。移动端开发者没有等价的抽象层，只能直接对接一个因实现而异的操作系统手势模型。&lt;/p>
+&lt;h3 id="三系统权限弹窗">三、系统权限弹窗
+&lt;/h3>&lt;p>iOS 和 Android 会在应用流程中弹出系统级权限对话框：相机、麦克风、位置、通知、通讯录、蓝牙。这些弹窗不是你的测试触发的，是操作系统依据内部状态决定何时展示。&lt;/p>
+&lt;p>弹窗一旦在测试中途出现，就会盖住界面。测试脚本尝试点击一个已经被遮挡的元素，点击失败，元素找不到，测试报告一条与被测代码毫无关系的失败。&lt;/p>
+&lt;p>弹窗出现的时机并不完全确定：干净的模拟器状态可能在第 1 次运行不弹通知权限，而在第 3 次运行弹出，因为此时应用已安装得足够久，系统决定该提示了。团队的应对是在测试 setup 里加&amp;quot;关弹窗&amp;quot;逻辑；而系统行为随 iOS 与 Android 版本变化，在某版本上有效的 setup 脚本，在另一个版本上会静默失效。&lt;/p>
+&lt;p>这一类不稳定尤其昂贵，因为失败报告指向的是错误的元素——脚本当时想点的那一个，而不是真正挡住它的那个弹窗。&lt;/p>
+&lt;h3 id="四网络状态与设备碎片化">四、网络状态与设备碎片化
+&lt;/h3>&lt;p>移动应用运行在 Web 应用基本不用面对的网络条件里：WiFi 与蜂窝网络切换、请求过程中应用被切到后台、运营商特有的 DNS 行为、以及随信号质量变化的延迟。&lt;/p>
+&lt;p>一个在纯 WiFi 模拟器上通过的测试，可能在真机上因为中途切到蜂窝网络而失败；一个能处理 200 毫秒 API 响应的测试，可能在网络模拟设置不同的 CI 环境里失败。这些不是异步等待问题，而是&lt;strong>环境保真度问题&lt;/strong>：测试环境和真实运行条件不一致。&lt;/p>
+&lt;p>设备碎片化会进一步放大它。Android 生态从 1GB 内存、跑 Android 9 的入门机，一直延伸到当前旗舰硬件。一个针对&amp;quot;高配虚拟机 + Android 14 模拟器&amp;quot;设计的测试，在真实入门硬件上会遇到渲染时序差异、内存管理差异和垃圾回收行为差异。仅屏幕密度差异一项，就足以让在某台设备上生效的点击坐标在另一台上落空。&lt;/p>
+&lt;p>基于选择器的测试套件假设视图层级跨设备稳定——而它经常并不稳定。&lt;/p>
+&lt;h2 id="为什么脚本级的修复会让情况更糟">为什么脚本级的修复会让情况更糟
+&lt;/h2>&lt;p>面对移动端不稳定，标准动作是一条可预测的升级路径：先重试，因为它是最省力的杠杆；然后加超时，因为多给点时间通常能让模拟器漂移和手势时序问题最终蒙混过去；最后隔离，因为有些用例稳定地不稳定，团队干脆不再指望它们通过。&lt;/p>
+&lt;p>三者各有代价，而且都不出现在 CI 仪表盘上。&lt;/p>
+&lt;p>&lt;strong>重试会掩盖真实失败。&lt;/strong> 第三次重试才通过的用例，是一条恰好走运的不稳定用例；它同时也可能是一次被重试逻辑盖住的真实回归。有一项被广泛引用的研究发现，不稳定导致了其测试套件中 84% 的&amp;quot;通过转失败&amp;quot;状态迁移——这意味着依赖重试的团队，正在习惯性地把真实回归归因为&amp;quot;只是不稳定&amp;quot;。测试套件本该提供的信心信号，从此不再可信。&lt;/p>
+&lt;p>&lt;strong>加超时让套件变慢，却不动根因。&lt;/strong> 把一条手势超时从 3 秒延长到 8 秒，确实能覆盖&amp;quot;模拟器需要更多时间处理手势事件&amp;quot;的情形，但它也给这条用例的每一次运行加了 5 秒。一个 200 条用例、每条多出 3 秒超时缓冲的套件，整体要多跑 10 分钟。反馈周期变长意味着开发者发现失败时已经切到下一个任务了。&lt;/p>
+&lt;p>&lt;strong>隔离把问题推迟到一个永远不会到来的将来。&lt;/strong> &amp;ldquo;下个迭代再修隔离用例&amp;quot;几乎从不发生，因为修它们要先搞清根因，而搞清根因需要环境调查，比写新用例还慢。于是隔离清单越来越长；而那些被隔离的用例代表的是真实的覆盖空洞——回归就藏在那些空洞里。&lt;/p>
+&lt;p>三种做法的共同问题是一样的：把一个结构性问题当成维护问题来处理。不稳定不是因为团队不够细致，而是因为&lt;strong>基于选择器的测试把用例耦合到了 UI 的实现细节上&lt;/strong>，而这些细节会随着应用演进、系统更新和 CI 环境漂移不断变化。&lt;/p>
+&lt;p>有工程团队的公开数据是：即便在检测与监控工具上投入巨大，仍有 15–21% 的构建受到不稳定影响。检测与监控能告诉你是哪些用例坏了，但它们不会告诉你为什么移动端特有的失效模式还在源源不断地制造新的坏用例。&lt;/p>
+&lt;p>到了某个临界点，比例会反转：质量团队一开始是 90% 的时间写用例、10% 维护；债务累积之后变成 10% 写、90% 维护。这种压缩，就是脚本级修复跑步机在团队尺度上的样子。&lt;/p>
+&lt;h2 id="不依赖任何工具的五条落地动作">不依赖任何工具的五条落地动作
+&lt;/h2>&lt;p>在讨论架构级方案之前，有几件事任何团队都可以立刻做，而且能显著减少上述四类失效：&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>每个用例跑在干净的模拟器快照上&lt;/strong>，或至少按批次重建模拟器，直接消除&amp;quot;运行中途漂移&amp;quot;这一根因；&lt;/li>
+&lt;li>&lt;strong>在测试准备阶段预置权限状态&lt;/strong>（通过启动参数或系统镜像配置），而不是在流程里靠脚本关弹窗；&lt;/li>
+&lt;li>&lt;strong>把手势封装成一层抽象&lt;/strong>，统一在真实渲染状态之后再执行交互，而不是散落各处的硬编码等待常量；&lt;/li>
+&lt;li>&lt;strong>为长列表与无限滚动采用&amp;quot;单步滑动 + 等目标出现&amp;rdquo;&lt;/strong> 的写法，替代依赖惯性距离的滑动；&lt;/li>
+&lt;li>&lt;strong>把设备矩阵分层&lt;/strong>：日常流水线跑 2–3 个代表性配置，把碎片化验证放到独立的、频率更低但覆盖更广的批次里。&lt;/li>
+&lt;/ul>
+&lt;p>这些动作能把不稳定的总量压下来，但它们改变不了一个事实：只要用例依赖选择器，UI 变化、系统更新、设备差异就还会持续制造新的失效。&lt;/p>
+&lt;h2 id="架构级的那一步去掉选择器依赖">架构级的那一步：去掉选择器依赖
+&lt;/h2>&lt;p>基于选择器的模型——用 CSS 选择器、XPath、无障碍 ID 或资源 ID 定位元素——正是移动端用例脆弱的来源。属性一变，用例就坏；系统改变了视图层级的结构方式，用例就坏；一次布局调整把元素挪了 10 像素改变了它的边界，基于点击坐标的用例就坏。&lt;/p>
+&lt;p>另一种做法是&lt;strong>按元素&amp;quot;看起来是什么、做什么&amp;quot;来识别它&lt;/strong>，而不是按实现属性。一个&amp;quot;提交&amp;quot;按钮之所以可被识别，是因为它写着&amp;quot;提交&amp;quot;、出现在表单的特定位置、并且响应点击。当这个按钮被重新设计、挪了位置、或者换了无障碍 ID，基于视觉的识别仍然能像人类测试者一样认出它。&lt;/p>
+&lt;p>顺着这个角度回看前面四种失效模式，会发现它们的根都在选择器模型上：&lt;/p>
+&lt;ul>
+&lt;li>模拟器漂移导致手势事件落在错误元素上，因为元素位置在劣化的模拟器状态里发生了变化——按外观识别，就不依赖坐标；&lt;/li>
+&lt;li>手势时序问题在使用硬编码时间常量时被放大——先观测实际渲染状态再交互，就消除了时序假设；&lt;/li>
+&lt;li>系统权限弹窗之所以打断基于选择器的流程，是因为脚本在找一条已经被遮挡的元素路径——按视觉对象识别并关闭弹窗，不必为每个系统版本的弹窗格式改脚本；&lt;/li>
+&lt;li>设备碎片化会破坏基于选择器的用例，因为布局在不同设备上渲染不同——按&amp;quot;用户看到的样子&amp;quot;识别，就能自动适配布局差异。&lt;/li>
+&lt;/ul>
+&lt;p>需要说明的是，这并不是一个能&amp;quot;装&amp;quot;到现有 Appium 或 Detox 套件上的功能，而是一种不同的测试执行架构：用例验证的用户流程不变，但不再依赖那些让流程难以维护的实现细节。&lt;/p>
+&lt;p>评估这种转变时，正确的提问不是&amp;quot;它能不能消除全部不稳定&amp;quot;——答案是不能，网络故障和真实的环境问题依然会产生失败。真正的问题是：由 UI 变化、设备碎片化和选择器脆弱性造成的不稳定（也就是移动端特有不稳定中的大多数），从此变成一件在架构层修一次的事，还是继续作为每个迭代都要交的维护税。&lt;/p>
+&lt;h2 id="结语">结语
+&lt;/h2>&lt;p>这个循环是可预测的：不稳定出现 → 加自动重试 → 超时变长 → 套件变慢 → 信任流失 → 团队不再把 CI 变红当作值得调查的信号。这不是纪律失败，而是把 Web 测试的假设套用到移动端测试问题上的必然结果。&lt;/p>
+&lt;p>移动端 E2E 的失败原因，在 Web 自动化里根本不存在。模拟器漂移、手势时序、系统弹窗、设备碎片化，都是移动端特有的问题，需要移动端特有的结构性解法，而不是更多层脚本级补丁。&lt;/p>
+&lt;p>而维护跑步机没有可持续的配速，它只有一个出口。&lt;/p></description></item></channel></rss>
