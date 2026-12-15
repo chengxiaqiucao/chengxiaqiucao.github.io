@@ -1,0 +1,833 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>MCP on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/mcp/</link><description>Recent content in MCP on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Sun, 13 Dec 2026 18:10:02 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/mcp/index.xml" rel="self" type="application/rss+xml"/><item><title>Playwright CLI 和 MCP，哪种更适合AI助理？</title><link>https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/</link><pubDate>Sun, 13 Dec 2026 18:10:02 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/cover.webp" alt="Featured image of post Playwright CLI 和 MCP，哪种更适合AI助理？" />&lt;p>编码 agent 已经能读工单、打开浏览器、点完一个功能、写出对应的 Playwright 测试。多数团队缺的不是这一步，而是后面——这些测试怎么被审阅、怎么进 CI，别最后遗忘在谁的分支里。&lt;/p>
+&lt;p>这套流程要凑齐四样东西：工单的验收标准具体到能测；测试遵守 Playwright 自己的约定，改版时不至于全崩；agent 每次会话都读到写好的规则，知道撞上登录页或断言失败该怎么办；agent 写的测试和其它代码一样走 PR 审阅，因为没有真实断言的测试每次都会通过。&lt;/p>
+&lt;p>下文的配置在 Claude Code 或 Codex 上都能跑，配 Jira 或 Linear 和 Playwright CLI。agent 读工单、探索应用、写规格、运行，再把结果贴回工单；规格走一遍 PR，从此在 CI 里跑。后面也会讲为什么 CLI 比 Playwright MCP server 更适合这件事。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig1_hu_fd5c713155c6cca5.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig1_hu_c7815473f9f88328.webp 480w, https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig1_hu_fd5c713155c6cca5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜带 shell 的 agent 选 CLI：无头、能并行、token 更省&lt;/p>
+&lt;h2 id="为什么选-cli-不选-mcp">为什么选 CLI 不选 MCP
+&lt;/h2>&lt;p>Playwright 给 agent 两条驱动浏览器的路：MCP server（&lt;code>@playwright/mcp&lt;/code>）和命令行工具（&lt;code>@playwright/cli&lt;/code>）。对 Claude Code、Codex 这种带 shell 的编码 agent，用 CLI。token 便宜一点，但更重要的理由是它默认无头、能同时管多个浏览器会话。&lt;/p>
+&lt;p>成本上，微软自己的对比表把 MCP 的 token 开销评为“较高：工具 schema 加快照进入上下文”，CLI 评为“较低：CLI 输出精简，skill 按需加载”。不久前，MCP 的每一次动作——小到一次点击、一次按键——都会把整页无障碍快照塞回 agent 上下文；连上服务器还会先加载全部工具 schema，有人数过 48 个 schema、约 5.9k token，这还没开始提问。被引用最多的对比把一次典型任务估成 MCP 约 114k token、CLI 约 27k；那只是一个工作负载，当粗略比例看就好。&lt;/p>
+&lt;p>后来有两点把这差距缩小了。agent 框架开始延迟加载 MCP 工具，上下文里先只留名字，调用时才展开；MCP 规范的资源链接变更让服务器把快照写进磁盘、只返回指针，不再返回整棵树。2026 年 7 月有人把同一个购物车任务用两种方式各跑三遍，全新 Claude Code 会话里 MCP 是 48k 到 50k token，CLI 是 45k 到 48k。CLI 底层现在也是按名字调同一批工具。Codex 没见到公开对比，用它的话就在自己的工单上量一遍。&lt;/p>
+&lt;p>CLI 还是略便宜，因为快照在文件里，agent 需要时才打开；那次测试里差距接近 5%，不是 4 倍。画着 4 倍缺口的图多半来自 2026 年初。agent 如果把所有工具定义一次性加载，老数字依然适用。&lt;/p>
+&lt;p>无头是另一个理由。CLI 默认无头，MCP 默认开一个看得见的浏览器窗口。可见窗口抢焦点、占屏幕，agent 走到一半人还可能误点进去。无头让 agent 在后台干活，&lt;code>playwright-cli show&lt;/code> 能打开一个带实时画面的面板，agent 卡在 CAPTCHA 之类的时候人可以接管键盘。&lt;/p>
+&lt;p>并行会话也要选 CLI。MCP server 默认每个工作区用一个持久浏览器 profile，文档里写着“一个 profile 一次只能给一个浏览器用；被占用时服务器启动失败”。实践里第二个 agent 或残留进程一碰那个 profile，就报“Browser is already in use”。&lt;code>--isolated&lt;/code> 能绕开锁，但会丢掉已保存的登录。CLI 本来就是为多浏览器设计的：每个命名会话（&lt;code>-s=admin&lt;/code>、&lt;code>-s=student&lt;/code>）有自己的浏览器、cookie、存储和标签页，环境变量把整个 agent 会话绑到其中一个：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">PLAYWRIGHT_CLI_SESSION=checkout claude .
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PLAYWRIGHT_CLI_SESSION=checkout codex
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>两个子 agent 同时对着两个角色跑，是有文档支持的用法。但两者都不负责并行跑测试套件：agent 用 CLI 探索应用、搞清楚测试该查什么；写好的规格文件交给 &lt;code>npx playwright test&lt;/code>，它默认在每个 worker 进程里起独立浏览器、并行跑测试文件。这两件事得分开。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig2_hu_72280a18a69b2ade.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig2_hu_42027ab8b227b7da.webp 480w, https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig2_hu_72280a18a69b2ade.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜六步准备：CLI、测试、鉴权、工单 MCP、登录路径、规则文件&lt;/p>
+&lt;h2 id="每台机器配一次">每台机器配一次
+&lt;/h2>&lt;p>需要 Node.js 20 或更新、Claude Code 或 Codex、一个放测试仓库、一份测试或 staging 应用、一个能登陆的测试账号。留出半小时。两种工具写法不同的地方会各自列出，按自己 agent 跑其中一种即可。&lt;/p>
+&lt;p>先装 Playwright CLI 和它的 agent skill，skill 让 agent 学会命令，又不至于把帮助页倒进上下文。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">npm install -g @playwright/cli@latest
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">cd your-test-repo
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">playwright-cli install --skills
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>Claude Code 装到 &lt;code>.claude/skills/playwright-cli&lt;/code>，Codex 要写成 &lt;code>playwright-cli install --skills=agents&lt;/code>，装到 &lt;code>.agents/skills/playwright-cli&lt;/code>。两个工具各找各的副本。install 还会建 &lt;code>.playwright&lt;/code> 目录并加进 &lt;code>.gitignore&lt;/code>。仓库如果已经依赖 Playwright 1.59 或更新，&lt;code>npx playwright cli&lt;/code> 也能用，不必全局装。&lt;/p>
+&lt;p>再在仓库里装 Playwright Test，真正跑测试的是它，本地和 CI 都靠它。安装时问要不要加 GitHub Actions workflow，选是，后面用得上。&lt;/p>
+&lt;p>然后建鉴权目录，务必排除出 git：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">mkdir -p playwright/.auth
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">echo &amp;#39;playwright/.auth&amp;#39; &amp;gt;&amp;gt; .gitignore
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>Playwright 文档提醒那个 state 文件“可能含有敏感 cookie 和 header，能用来冒充你或你的测试账号”。&lt;/p>
+&lt;p>接着接工单系统。Atlassian 和 Linear 都提供远程 MCP server，浏览器里 OAuth 登录，不用把 API token 贴到任何地方，按自己用的那个加就行。Claude Code 是 &lt;code>claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp&lt;/code>，然后在会话里跑 &lt;code>/mcp&lt;/code> 登录；Codex 是 &lt;code>codex mcp add atlassian --url ...&lt;/code> 再 &lt;code>codex mcp login atlassian&lt;/code>。Atlassian 在淘汰老的 &lt;code>/v1&lt;/code> 端点，新配置用 &lt;code>/v2&lt;/code>。&lt;/p>
+&lt;p>再给测试一条登录路径。Playwright 推荐 setup project：一个 &lt;code>tests/auth.setup.ts&lt;/code> 用测试账号登录一次，把 session 存到 &lt;code>playwright/.auth/user.json&lt;/code>，在其他项目之前跑，后面的项目通过 &lt;code>storageState&lt;/code> 一开局就是已登录状态。测试账号的凭证从环境变量读，别写进文件，这样笔记本和 CI 用同一套。&lt;/p>
+&lt;p>把会话交给 agent：先跑一次 setup project（&lt;code>npx playwright test --project=setup&lt;/code>），再让 agent 用 &lt;code>playwright-cli state-load playwright/.auth/user.json&lt;/code> 开始浏览器工作。探索和最终测试看到的是同一个用户，省掉一整类“agent 看的时候是好的”意外。&lt;/p>
+&lt;p>最后把家规写进 &lt;code>AGENTS.md&lt;/code>。Codex 自己会读 &lt;code>AGENTS.md&lt;/code>；Claude Code 加一个 &lt;code>CLAUDE.md&lt;/code>，里面只有一行 &lt;code>@AGENTS.md&lt;/code>，把它导入，两个 agent 就读同一份文件。核心几条：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;span class="lnt">8
+&lt;/span>&lt;span class="lnt">9
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-gdscript3" data-lang="gdscript3">&lt;span class="line">&lt;span class="cl">&lt;span class="c1">## Browser testing&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Use&lt;/span> &lt;span class="n">playwright&lt;/span>&lt;span class="o">-&lt;/span>&lt;span class="n">cli&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="ow">not&lt;/span> &lt;span class="n">the&lt;/span> &lt;span class="n">Playwright&lt;/span> &lt;span class="n">MCP&lt;/span> &lt;span class="n">server&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Target&lt;/span> &lt;span class="n">https&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="o">//&lt;/span>&lt;span class="n">staging&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">example&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">edu&lt;/span> &lt;span class="n">only&lt;/span>&lt;span class="o">.&lt;/span> &lt;span class="n">Never&lt;/span> &lt;span class="n">production&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Load&lt;/span> &lt;span class="n">auth&lt;/span> &lt;span class="n">with&lt;/span> &lt;span class="err">`&lt;/span>&lt;span class="n">playwright&lt;/span>&lt;span class="o">-&lt;/span>&lt;span class="n">cli&lt;/span> &lt;span class="n">state&lt;/span>&lt;span class="o">-&lt;/span>&lt;span class="nb">load&lt;/span> &lt;span class="n">playwright&lt;/span>&lt;span class="o">/.&lt;/span>&lt;span class="n">auth&lt;/span>&lt;span class="o">/&lt;/span>&lt;span class="n">user&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">json&lt;/span>&lt;span class="err">`&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">If&lt;/span> &lt;span class="n">you&lt;/span> &lt;span class="n">land&lt;/span> &lt;span class="n">on&lt;/span> &lt;span class="n">a&lt;/span> &lt;span class="n">login&lt;/span> &lt;span class="n">page&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">stop&lt;/span> &lt;span class="ow">and&lt;/span> &lt;span class="n">ask&lt;/span> &lt;span class="n">me&lt;/span> &lt;span class="n">to&lt;/span> &lt;span class="n">refresh&lt;/span> &lt;span class="n">the&lt;/span> &lt;span class="n">session&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">Never&lt;/span> &lt;span class="n">type&lt;/span> &lt;span class="n">credentials&lt;/span> &lt;span class="ow">or&lt;/span> &lt;span class="n">attempt&lt;/span> &lt;span class="n">MFA&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Tests&lt;/span> &lt;span class="n">live&lt;/span> &lt;span class="ow">in&lt;/span> &lt;span class="n">tests&lt;/span>&lt;span class="o">/&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">one&lt;/span> &lt;span class="n">file&lt;/span> &lt;span class="n">per&lt;/span> &lt;span class="n">ticket&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">tagged&lt;/span> &lt;span class="n">with&lt;/span> &lt;span class="n">the&lt;/span> &lt;span class="n">ticket&lt;/span> &lt;span class="n">key&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Prefer&lt;/span> &lt;span class="n">getByRole&lt;/span> &lt;span class="o">/&lt;/span> &lt;span class="n">getByLabel&lt;/span> &lt;span class="n">locators&lt;/span>&lt;span class="o">.&lt;/span> &lt;span class="n">No&lt;/span> &lt;span class="n">CSS&lt;/span> &lt;span class="ow">or&lt;/span> &lt;span class="n">XPath&lt;/span> &lt;span class="n">unless&lt;/span> &lt;span class="n">unavoidable&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="o">-&lt;/span> &lt;span class="n">Run&lt;/span> &lt;span class="n">with&lt;/span> &lt;span class="err">`&lt;/span>&lt;span class="n">npx&lt;/span> &lt;span class="n">playwright&lt;/span> &lt;span class="n">test&lt;/span> &lt;span class="o">--&lt;/span>&lt;span class="n">grep&lt;/span> &lt;span class="o">&amp;lt;&lt;/span>&lt;span class="n">tag&lt;/span>&lt;span class="o">&amp;gt;&lt;/span>&lt;span class="err">`&lt;/span> &lt;span class="ow">and&lt;/span> &lt;span class="n">report&lt;/span> &lt;span class="n">the&lt;/span> &lt;span class="n">result&lt;/span>&lt;span class="o">.&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig3_hu_3d2b71a1da553670.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig3_hu_e465568302399bf8.webp 480w, https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig3_hu_3d2b71a1da553670.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜先观察再写码，避免把错误假设写进测试&lt;/p>
+&lt;h2 id="每张工单的五步">每张工单的五步
+&lt;/h2>&lt;p>两种 agent 一样，agent 敲大部分字；人写工单、起会话、读回来的东西。&lt;/p>
+&lt;p>第一步，写能测的验收标准。“审批流程应该能用”只会得到一个检查页面加载了的测试；“部门管理员能批准一条待审请求，状态变成 Approved，申请人能在自己的面板上看到”才是有用的测试。标准清楚，人测也受益，agent 只是更照字面执行。&lt;/p>
+&lt;p>第二步，把工单号交给 agent，不要给摘要。让它“读 PROJ-482，用 playwright-cli 带着已保存的鉴权状态，在 staging 上逐条走验收标准，报告每条的观察结果，先别写测试”。agent 通过 tracker MCP 拉工单、加载 session、无头探索。先要观察、后要代码，能在任何人基于错误假设写测试之前，发现 staging 和工单对不上的情况。&lt;/p>
+&lt;p>第三步，让它写规格。CLI 每一步都会打印对应的 Playwright TypeScript，探索会话本身已经是大半个测试。要一张工单一个文件，带工单标签：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">test(&amp;#39;admin approves pending request&amp;#39;, { tag: &amp;#39;@PROJ-482&amp;#39; }, async ({ page }) =&amp;gt; {
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> await page.goto(&amp;#39;/requests?status=pending&amp;#39;);
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> await page.getByRole(&amp;#39;row&amp;#39;, { name: /Smith, J/ })
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> .getByRole(&amp;#39;button&amp;#39;, { name: &amp;#39;Approve&amp;#39; }).click();
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> await expect(page.getByRole(&amp;#39;status&amp;#39;)).toHaveText(&amp;#39;Approved&amp;#39;);
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">});
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>先读断言。agent 让测试过不了时，有时会把 &lt;code>expect&lt;/code> 越改越松；一个没有真实断言的测试每次都通过。&lt;/p>
+&lt;p>第四步，用真正的 runner 跑：&lt;code>npx playwright test --grep @PROJ-482&lt;/code>。失败就用 &lt;code>--debug=cli&lt;/code> 在后台暂停运行，agent 按名字附到暂停的测试上，单步走到失败行，看页面的真实状态，比对着堆栈猜快得多。&lt;/p>
+&lt;p>第五步，把结果贴回工单：每条验收标准通过还是失败、规格文件路径、PR 链接，团队要看就附上 HTML 报告或 trace。几张工单攒下规格之后，&lt;code>npx playwright test&lt;/code> 会在并行 worker 里把它们全跑起来。下一步就是让这件事在每次 PR 上都发生。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig4_hu_cba42020d6cd2a86.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig4_hu_ed15b5d02f0f7aed.webp 480w, https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig4_hu_cba42020d6cd2a86.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜标签决定什么时候跑哪一批测试&lt;/p>
+&lt;h2 id="把测试接进构建">把测试接进构建
+&lt;/h2>&lt;p>只在某人笔记本上跑的测试，要看某人记不记得。放进 CI，每次改动都跑，这部分和谁写的测试无关。&lt;/p>
+&lt;p>&lt;code>npm init playwright@latest&lt;/code> 时提供的 GitHub Actions workflow，会在每次 push 和向 main 的 PR 上装浏览器、跑 &lt;code>npx playwright test&lt;/code>、把 HTML 报告当 artifact 上传。测试账号凭证作为 repository secrets 传给测试步骤，前面那个 setup project 在每次运行开头登录。&lt;/p>
+&lt;p>agent 写的规格和其他代码一样审：加 &lt;code>tests/PROJ-482-approve.spec.ts&lt;/code> 的 PR，也要加 &lt;code>specs/PROJ-482.md&lt;/code>，让审阅者拿测试对规格、拿规格对工单。还是先读断言。&lt;/p>
+&lt;p>标签让选取变便宜：每个 PR 跑 &lt;code>--grep @smoke&lt;/code>，整套夜里跑，工单重开时跑 &lt;code>--grep @PROJ-482&lt;/code>；套件慢下来就用 &lt;code>--shard=1/3&lt;/code> 拆到多台机器。CI 里只在第一次重试时录 trace，不要每条都录，太贵；测试变不稳定，就把 trace 和名字交给 agent，让它用 &lt;code>--repeat-each=5&lt;/code> 加 &lt;code>--debug=cli&lt;/code> 复现，再动手改。报告、trace、console 日志可能含测试账号凭证和 token，只上传到可信的 artifact 存储。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig5_hu_cbb39cab625865f3.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig5_hu_23bf8fced6019454.webp 480w, https://chengxiaqiucao.github.io/post/198-w13-playwright-ai-setup/05-fig5_hu_cbb39cab625865f3.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 5｜state 文件当密码，撞到登录页就停&lt;/p>
+&lt;h2 id="几个容易跳过的边界">几个容易跳过的边界
+&lt;/h2>&lt;p>CI 登不进去是常见难题：应用在需要 MFA 的 SSO 后面，账号又绑着 HR 或学籍身份，非人类测试账号批下来要几个月，身份团队通常也有正当理由。这期间可以用自己的 session 在笔记本上跑同一套流程：在 Chrome 里登录 staging，&lt;code>playwright-cli attach --extension&lt;/code> 接上（Playwright 文档把 SSO 和 2FA 列为这个命令的主要用途），用 &lt;code>state-save playwright/.auth/user.json&lt;/code> 存 session，跳过自动 setup project。代价是审计日志里全是你的账号、session 过期要重登、每条测试都以你的身份跑。用 staging、核过可接受使用策略、把 CI 账号的申请继续挂着；批下来之后规格不用改，只换 &lt;code>user.json&lt;/code> 的来源。&lt;/p>
+&lt;p>把 state 文件当密码看：谁拿到 &lt;code>user.json&lt;/code>，谁就能在 session 过期前以那个用户身份行事。gitignore，别贴进工单或聊天，要换就重新生成，别复制来复制去，哪怕私有仓库也别提交。&lt;/p>
+&lt;p>让 agent 撞到登录页就停——&lt;code>AGENTS.md&lt;/code> 里那条规则比文件里其他任何一条都重要。没有它，agent 会自己试着登录、往表单里输凭证、失败再重试。&lt;/p>
+&lt;p>并行跑要考虑共享账号：Playwright 只在测试不改服务端状态时才推荐单一共享账号，否则要每个 worker 一个账号。只有一个账号时，要么给改共享数据的测试加 &lt;code>{ lock: 'my-account' }&lt;/code>，让它们永不并发、其他照旧并行；要么让每条测试按 &lt;code>testInfo.testId&lt;/code> 给自己的记录命名，两条测试不碰同一行。命名会话只用于账号真有的角色，别借同事的 state 文件凑第二个角色——那是账号共享，最容易让试点被叫停。&lt;/p>
+&lt;p>探索和执行要分开：用 CLI 会话了解页面行为，值得检查的东西写进规格文件，因为 CLI 会话不会给下一个版本留下任何东西。&lt;/p>
+&lt;p>token 的账每隔几个月重算一次：2026 年几个月里 MCP 和 CLI 的差距从大约 4 倍缩到 5%，工具一直在变。成本要紧就挑一张真工单量，Claude Code 看 &lt;code>/context&lt;/code>，Codex 看 &lt;code>/status&lt;/code>。&lt;/p>
+&lt;p>最后，每次合并都要有人。agent 能写、能跑、能修测试，Playwright 的 healer agent 还能自己补坏的测试；别让任何一方合并自己的改动。在 CI 里，一条被改到通过的测试看起来和好测试一模一样，通常只有读 diff 的人能发现。&lt;/p></description></item><item><title>Playwright 测试 Agent 值得上，但要加评审关卡</title><link>https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/</link><pubDate>Sat, 12 Dec 2026 01:57:47 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/cover.webp" alt="Featured image of post Playwright 测试 Agent 值得上，但要加评审关卡" />&lt;p>该不该在项目里打开 Playwright 的测试代理？可以开，前提是把它当成要评审的脚手架，不是无人值守的维护工。一般而言，它便宜、在定位器上很准，也容易被误用。&lt;/p>
+&lt;p>两组公开实测能说明问题。一个完整的规划—生成—修复循环，按标价约 0.8 美元；另一次运行里，生成器花了 43 分 22 秒生成七条测试，修复器用不到两分钟修好六个失效定位器。便宜、部分环节慢、只擅长一类活，这是它的画像。它还有个容易踩的坑：修复器的自带指令告诉它，遇到它认为正确的测试可以跳过，而且不问人。&lt;/p>
+&lt;h2 id="先看它无处不在">先看它无处不在
+&lt;/h2>&lt;p>Playwright 在 JavaScript 测试工具里已经不是可选项之一，而是默认项，代理工具就装在多数团队已有的包里。&lt;/p>
+&lt;ul>
+&lt;li>下载量：&lt;code>@playwright/test&lt;/code> 在 2026 年 11 月 11 日至 17 日一周有 1.364 亿次 npm 下载，Cypress 是 730 万，selenium-webdriver 是 210 万，约为 Cypress 的 18.6 倍。npm 统计包含 CI 安装和自动拉取，这是安装量，不是人数。&lt;/li>
+&lt;li>代理流量：单独的 &lt;code>@playwright/mcp&lt;/code> 包一周也有 1,020 万次下载，比 Cypress 还多。&lt;/li>
+&lt;li>调查数据：State of JS 2025 把 Playwright 列为采用率亚军，使用率增长 14%，关注度 76%。&lt;/li>
+&lt;li>仓库：GitHub 上 98.8k 星。&lt;/li>
+&lt;/ul>
+&lt;p>判断很直接：团队在用 Playwright，就已经有这些代理了。要决定的不是买不买工具，而是要不要打开一个已经躺在 node_modules 里的东西。&lt;/p>
+&lt;p>需求同样清楚。World Quality Report 2025 调查了 22 个国家两千多名高管，89% 的组织正在试点或布署生成式 AI 做质量工程，只有 15% 做到全企业落地。测试代理正好卡在试点和量产之间那道缝里。&lt;/p>
+&lt;h2 id="三个代理是什么不是什么">三个代理是什么，不是什么
+&lt;/h2>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig1_hu_c945ff11ddd850e1.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig1_hu_709f327ec35b028.webp 480w, https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig1_hu_c945ff11ddd850e1.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜Planner、Generator、Healer 接力，不是新的运行时&lt;/p>
+&lt;p>Playwright 在 1.56 版（2025 年 10 月 6 日）引入代理，发布说明把它描述成三个引导大模型建测试的代理定义。&lt;/p>
+&lt;p>这个措辞要紧。它们不是新的运行时、不是托管服务、不是额外的测试执行 worker，而是 Markdown 或 TOML 指令文件加一个 MCP server，由你已经在用的编码 agent 消费。&lt;/p>
+&lt;ul>
+&lt;li>Planner：探索应用，写出 Markdown 测试计划。&lt;/li>
+&lt;li>Generator：把计划变成 Playwright Test 文件，边做边对着活页面校验选择器和断言。&lt;/li>
+&lt;li>Healer：跑失败测试，检查当前界面，补测试，再重跑。&lt;/li>
+&lt;/ul>
+&lt;p>按官方文档，三者可以独立跑、顺序跑，也可以串成循环。Planner 不依赖 Generator，Healer 两者都不需要。&lt;/p>
+&lt;p>适合：已经在用 Playwright Test、日常也在用编码 agent 的团队。不适合：期待无人评审就能自动维护测试的团队。核心取舍是用写作时间换评审时间。&lt;/p>
+&lt;h2 id="配置一条命令六个文件">配置：一条命令，六个文件
+&lt;/h2>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig2_hu_7344ee12d1f94e35.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig2_hu_f2780862272dfa94.webp 480w, https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig2_hu_7344ee12d1f94e35.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜专用 MCP server 与收窄的工具表是配置重点&lt;/p>
+&lt;p>需要 Playwright 1.56 以上和一个支持的客户端。安装并初始化：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">npm i -D @playwright/test@latest
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">npx playwright init-agents --loop=claude
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>&lt;code>--loop&lt;/code> 选客户端。文档给了四个标签，但在 1.65.1 上跑 &lt;code>npx playwright init-agents --help&lt;/code> 列出六个值：claude、codex、copilot、opencode、vscode、vscode-legacy。VS Code 要走 agentic 体验，文档注明需要 1.105 以上。&lt;/p>
+&lt;p>在 1.65.1 上跑 Claude Code 循环，正好写出六个文件：&lt;code>specs/README.md&lt;/code>（放测试计划的目录）、&lt;code>seed.spec.ts&lt;/code>（默认环境种子）、三个 agent 定义（&lt;code>.claude/agents/&lt;/code> 下的 planner、generator、healer），外加一个 &lt;code>.mcp.json&lt;/code>。&lt;/p>
+&lt;p>首次运行前有三个细节值得知道。&lt;/p>
+&lt;ol>
+&lt;li>
+&lt;p>生成的 &lt;code>.mcp.json&lt;/code> 注册的是名为 playwright-test 的 server，命令是 &lt;code>npx playwright run-test-mcp-server&lt;/code>。这是随 &lt;code>@playwright/test&lt;/code> 打包的测试专用 server，和通用的 &lt;code>@playwright/mcp&lt;/code> 浏览器 server 不是一回事。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>每个 agent 拿到的工具表是收窄的。1.65.1 的定义里 planner 有 25 个工具，generator 23 个，healer 16 个。healer 的九个 MCP 工具包括 test_run、test_debug、test_list、browser_snapshot、browser_generate_locator。收窄工具是刻意设计，让 healer 跑偏去改计划。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>三个定义都在 front matter 里钉死了 &lt;code>model: sonnet&lt;/code>。成本或质量不对，第一行就改它。&lt;/p>
+&lt;/li>
+&lt;/ol>
+&lt;p>还有一条来自文档：即然升级了 Playwright，就重新生成定义，好让代理拿到新工具和新指令。把 init-agents 写进升级清单。&lt;/p>
+&lt;h2 id="先写一个反映真实环境的-seed">先写一个反映真实环境的 seed
+&lt;/h2>&lt;p>生成的 seed 几乎是空的。不要就这么留着。Planner 会跑 seed 来读取全局 setup、项目依赖、fixture 和钩子，并把它当成生成测试的样板。一个导入自定义 fixture、落在已登录页面的 seed，能让后面每一步都有正确的起点。&lt;/p>
+&lt;p>实用的 seed 做三件事：从自己的 fixture 文件而不是直接从 &lt;code>@playwright/test&lt;/code> 导入 test 和 expect；导航到被测区域；把页面留在真实用户开始操作时的状态，登录完成、租户选好、特性开关打开。&lt;/p>
+&lt;h2 id="跑-planner">跑 Planner
+&lt;/h2>&lt;p>按名字从客户端调用它，指定用 &lt;code>playwright-test-planner&lt;/code> 给 guest checkout 建计划，用 seed.spec.ts 作种子，计划存到 &lt;code>specs/guest-checkout.md&lt;/code>。也可以把产品需求文档作为额外输入。&lt;/p>
+&lt;p>两条实测先摆正预期：Quality architect Gary Parker 在 1.62 上跑，2 分 44 秒出计划；TestingBot 在 1.65.0 上把六场景计划定价 0.23 美元。&lt;/p>
+&lt;p>TestingBot 那篇里有个更有用的提醒。他们的 planner 加载了 seed 页面却没和应用交互，于是预期结果来自模型对同类应用的一般知识，不是观察到的事实。&lt;/p>
+&lt;p>计划是最便宜、也最不该出错的产物。生成代码前逐条读预期结果。计划里没给预期值，生成器就会自己编一个。&lt;/p>
+&lt;h2 id="跑-generator">跑 Generator
+&lt;/h2>&lt;p>让 &lt;code>playwright-test-generator&lt;/code> 从计划生成测试。生成器会在真浏览器里做每个场景，边做边校验定位器，把 spec 写到 tests/ 下，文件头会指回计划和 seed，可追溯性还在。&lt;/p>
+&lt;p>时间主要花在这里。Parker 的数据和不用代理的一次性基线对比：&lt;/p>
+&lt;ul>
+&lt;li>场景数：代理生成 7 条，基线 6 条。&lt;/li>
+&lt;li>生成时间：43 分 22 秒，因为每个定位器和断言都做了实时校验。&lt;/li>
+&lt;li>测试代码行数：223 对 80。&lt;/li>
+&lt;li>每条断言数：约 9 对约 2.5。&lt;/li>
+&lt;li>定位器：29 个 getByRole、7 个 getByText、3 个 CSS id。&lt;/li>
+&lt;li>通过率：7 条全过。&lt;/li>
+&lt;/ul>
+&lt;p>两条结论。定位器质量才是真正的收益，Role 定位器占到那个比例，正是 Playwright 最佳实践推荐的，而代理是看页面得出的，不是猜的。断言密度则是负债，一条测试九条断言，就是下次界面改动时九个可能失败的点，而生成器没有概念判断什么不值得测。&lt;/p>
+&lt;p>TestingBot 发现了一个更尖锐的失败模式：四条生成测试里三条首跑通过，成本 0.40 美元，但生成器把运费计算的 bug 当成预期行为写进了断言，因为计划没给预期值，代理只在对话里提了一句这个矛盾。一个把 bug 编码进去的测试，会永远通过。这就是为什么生成的测试必须人审。&lt;/p>
+&lt;h2 id="跑-healer">跑 Healer
+&lt;/h2>&lt;p>让 &lt;code>playwright-test-healer&lt;/code> 修 tests/checkout 下失败的测试。它重放失败步骤、看当前界面、给出补丁（改定位器、调等待、修数据），反复跑到通过或被护栏拦住。&lt;/p>
+&lt;p>公开数据很漂亮。Parker 给一条登录测试埋了六个失效定位器，1 分 55 秒全修好。TestingBot 的修复改了一行，成本 0.16 美元。Debbie O’Brien 在 2025 年 11 月的演示里，从九条失败测试开始，最后 104 条通过、3 条标了 &lt;code>test.fixme&lt;/code>；这三处跳过是对的，修复器看到了 Failed to fetch 的控制台错误，把失败归给了后端。&lt;/p>
+&lt;p>再看注意事项。&lt;/p>
+&lt;p>修复器只修不重构。Parker 那条测试里，失效的 CSS id 被换成了正确的 CSS id，不是语义定位器。修过的代码保持了原来坏掉时的质量。&lt;/p>
+&lt;p>跳过规则是风险。1.65.1 的 healer 定义要求：错误持续、且它确信测试正确时，把测试标成 &lt;code>test.fixme()&lt;/code>；同一份定义里另有一行写着不要问用户问题。这对无人值守循环合理，对回归套件危险。一个真实的产品 bug，可能就这样变成一条带着礼貌注释的跳过测试。&lt;/p>
+&lt;p>有个流传很广的数字查不到源头。多家厂商博客说微软基准测试给出修复器在定位器类失败上 75% 以上的成功率，但在 Playwright 文档、发布说明或微软任何出版物里都找不到。在有人给出一手来源之前，当它 unverified。&lt;/p>
+&lt;h2 id="一次完整循环的钱">一次完整循环的钱
+&lt;/h2>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig4_hu_f2778632baa093d4.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig4_hu_70ca4d0c62e4c12.webp 480w, https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig4_hu_f2778632baa093d4.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜规划便宜、修复偏慢，代理只擅长一类活&lt;/p>
+&lt;p>按 TestingBot 在 1.65.0 上的逐项账单：Planner 0.23 美元，Generator 0.40 美元（四条测试，模型时间 172 秒），Healer 0.16 美元，合计约 0.80 美元，换到一份计划、四条测试和一次修复。&lt;/p>
+&lt;p>模型和 token 数没公布，这是参考值不是基准。两条成本规律仍成立：重新生成一份 spec 而不是编辑它，等于把成本重付一遍；生成时间随套件规模增长，因为每一步都要在真浏览器里校验。&lt;/p>
+&lt;h2 id="为什么评审关卡不能省">为什么评审关卡不能省
+&lt;/h2>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig3_hu_bc43ee9f9d1dc128.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig3_hu_5367e687a31489b3.webp 480w, https://chengxiaqiucao.github.io/post/196-n10-playwright-test-agents/04-fig3_hu_bc43ee9f9d1dc128.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜代理跑得快，判断仍要留在人这一侧&lt;/p>
+&lt;p>开发者那边的数据一致。Stack Overflow 2025 开发者调查里，84% 在用或打算用 AI 工具，46% 不信任输出的准确性，只有 33% 信任；被提到最多的槽点是 AI 方案几乎对、但不完全对，占 66%；另有 45.2% 说调试 AI 生成的代码更费时间。&lt;/p>
+&lt;p>几乎对，正是生成测试的风险画像：它跑、它是绿的、它测错了东西。&lt;/p>
+&lt;p>高管数据也一致。World Quality Report 2025 里，60% 的组织把幻觉和可靠性列为扩大生成式 AI 规模的障碍，平均报告的生产率提升是 19%，三分之一的组织收效甚微。&lt;/p>
+&lt;p>flaky 让代价变具体。一份常被引用的内部分析发现，几乎 16% 的测试有某种程度的 flaky，约 84% 的通过转失败都牵涉一条 flaky 测试。数据来自 2016 年，模式没消失。把修复器对着这种噪声，它会很乐意地修掉那些其实是真问题症状的时序问题。&lt;/p>
+&lt;p>四道关卡能覆盖大部分风险。&lt;/p>
+&lt;ol>
+&lt;li>生成前审计划，每个场景都要有明确的预期结果。&lt;/li>
+&lt;li>代码评审时砍断言，留下表达意图的那些，其余删掉。&lt;/li>
+&lt;li>把修复器当提议者用，输出进 PR，绝不直接进主分支。&lt;/li>
+&lt;li>新增 &lt;code>test.fixme&lt;/code> 就让构建失败，代理加的跳过必须有人批。&lt;/li>
+&lt;/ol>
+&lt;h2 id="三种东西别混">三种东西别混
+&lt;/h2>&lt;p>名字接近，容易搞混。&lt;/p>
+&lt;ul>
+&lt;li>Test Agents 是用来构建和维护 Playwright Test 套件的角色定义，产出是 spec 和测试文件。&lt;/li>
+&lt;li>Playwright MCP 通过结构化快照给模型浏览器控制权，从 1.62 起随包发布，&lt;code>npx playwright mcp&lt;/code> 运行。&lt;/li>
+&lt;li>Playwright CLI 把同样的浏览器控制做成 shell 命令，也从 1.62 起内置，&lt;code>npx playwright cli&lt;/code>。&lt;/li>
+&lt;/ul>
+&lt;p>playwright-cli 的说明书写得清楚：CLI 适合那些要在有限上下文窗口里同时处理浏览器和大量代码的编码 agent，因为它不加载大的工具 schema 和无障碍树；MCP 适合需要持久状态和丰富页面内省、并把自愈测试当例子提到的循环。README 没公布 token 基准，所以别处看到的节省百分比一律审慎对待。&lt;/p>
+&lt;p>1.59 还加了两个适合和修复器搭配的调试工具：&lt;code>npx playwright test --debug=cli&lt;/code> 让编码 agent 附着到正在跑的测试，&lt;code>npx playwright trace&lt;/code> 让它在命令行分析 trace。&lt;/p>
+&lt;h2 id="落到管线里">落到管线里
+&lt;/h2>&lt;p>从一个流程开始，别铺整个套件。&lt;/p>
+&lt;ul>
+&lt;li>第一周：写一条真的 seed，在一个用户旅程上跑 planner，团队一起审计划。&lt;/li>
+&lt;li>第二周：生成测试，手工砍断言，走正常代码评审合入。&lt;/li>
+&lt;li>第三周：故意弄坏几个定位器，量一量修复器的修复时间和 diff 质量，和自己的基线比。&lt;/li>
+&lt;/ul>
+&lt;p>盯三个数字：每条测试的生成分钟数、生成的断言里保留下来的比例、修复器的跳过里后来被证实是真 bug 的数量。这些自己应用上跑出来的数，比任何公开基准都值钱。&lt;/p>
+&lt;p>测试代理是给不熟应用铺覆盖率的强脚手架，也是定位器漂移的快速第一响应。它不是那个知道产品应该做什么的人的替代品。真正拿到价值的团队，是那些把这个人留在计划环节和 PR 环节的团队。&lt;/p></description></item><item><title>文档质量就是 AI 质量</title><link>https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/</link><pubDate>Tue, 08 Dec 2026 20:00:15 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/cover.webp" alt="Featured image of post 文档质量就是 AI 质量" />&lt;p>文档写得清不清楚，会影响 AI 给出的答案吗？会，而且影响比多数人以为的更直接。一般而言，模型能引用到的上下文来自文档里被声明的结构，不是它在屏幕上看上去的样子。&lt;/p>
+&lt;p>所谓标记（markup），说的是这段内容是什么；所谓格式（formatting），说的是它长什么样。这两件事在 Word 里经常被混成一件，在 Markdown 里却是分开的。用 &lt;code>##&lt;/code> 声明的是二级标题，把一行字调成 14 号加粗只是改了外观。人眼看着一样，屏幕阅读器和模型读到的是两段普通正文。&lt;/p>
+&lt;h2 id="模型看到的是结构">模型看到的是结构
+&lt;/h2>&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/01-fig1_hu_eb9b77a4ca514db5.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/01-fig1_hu_323a249e98d6aa5a.webp 480w, https://chengxiaqiucao.github.io/post/192-n03-documentation-quality-ai/01-fig1_hu_eb9b77a4ca514db5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜真标题与真列表让内容可被定位，纯文本贴进去只会丢结构&lt;/p>
+&lt;p>十二年前有人做过一个把 Word 转成 Markdown 的小工具，最初是给一位政府客户用的。现在用它最多的，往往是手里堆着一批 &lt;code>.docx&lt;/code>、发现贴上纯文本后聊天机器人答得更准的人。读者换了，问题没换：即然结构从来就不在文件里，转换器也补不回来。&lt;/p>
+&lt;p>把同一份休假政策做两遍：一遍用 Word 的标题和列表样式，一遍手工把标题调成 14 号加粗、手动敲上 1. 和 2.。转换之后，前者得到可定位的二级标题和能数的列表，后者只得到一句加粗文本和两个恰好以数字开头的段落。反斜杠还在，意思是这不是列表。&lt;/p>
+&lt;p>表格更糟。同一份文件用系统自带的纯文本转换器导出，三列的累计天数表会变成十二行：Tenure、Days per year、Carryover、0–2 years、15、5……15 和它所在列之间没有任何东西把它们连起来。聊天机器人用的转换器更好，但看不到它保留了什么，直到摘要答错才发现。&lt;/p>
+&lt;h2 id="word-是内容的牢笼">Word 是内容的牢笼
+&lt;/h2>&lt;p>&lt;code>.docx&lt;/code> 本质是一个为某个应用重新打开而设计的 XML 压缩包。十年前的同一段样本，Word 格式 33,621 字节，Markdown 80 字节。这个 420 倍夸大了差距，因为大部分体积是不随内容增长的固定开销；换成更公平的 HTML 对比，也有约 17 倍（1,359 对 80）。字节不是 token，但方向一致：格式越把内容和渲染指令搅在一起，每次往外搬都可能丢东西。&lt;/p>
+&lt;h2 id="两个方向的工具">两个方向的工具
+&lt;/h2>&lt;ul>
+&lt;li>把内容搬进来：&lt;code>word2md.com&lt;/code> 在浏览器里把 Word 文档转成干净的 Markdown，文件不离开本机。&lt;/li>
+&lt;li>把内容搬出去：&lt;code>md2word.app&lt;/code> 反过来，Markdown 写好、AI 起草完，法务要能批注的 &lt;code>.docx&lt;/code>，就在最后一步生成。&lt;/li>
+&lt;/ul>
+&lt;p>两者开源，支持 21 种语言，也都能作为 MCP server 被调用。工具不是重点，顺序是：Markdown 是你和 AI 干活的地方，Word 是交付格式。&lt;/p>
+&lt;h2 id="一份够用的清单">一份够用的清单
+&lt;/h2>&lt;ol>
+&lt;li>**用真正的标题样式。**Word 和 Google Docs 里用 Heading 1、Heading 2、Heading 3，不要用加粗冒充；Markdown 里用 &lt;code>##&lt;/code>。&lt;/li>
+&lt;li>**用真正的列表。**点列表按钮，不要手敲数字和短横线。&lt;/li>
+&lt;li>**标题要承诺内容。**背景两个字什么也没告诉读者或模型，废弃 v1 接口把后面写什么说清楚了。&lt;/li>
+&lt;li>**只保留一份活的副本并分享链接。**一份文档或 wiki 页胜过五个邮箱里的五个附件；分不清哪份最新，AI 也分不清。&lt;/li>
+&lt;li>**旧文档转换一次就停手。**重要的过一遍转换器、核对输出，然后以它为准，不再回头编辑其它 Word 版。&lt;/li>
+&lt;li>**最后一步才导出 Word。**有人要 &lt;code>.docx&lt;/code> 时再生成，把它当打印件：可丢弃，不是事实来源。&lt;/li>
+&lt;li>**不要等批准。**下一份提案就用真实结构写，放在有版本历史的地方，分享链接而不是附件。评审变快了，自会有人来问原因。&lt;/li>
+&lt;li>**技术向：把 Markdown 放进版本控制。**每次改动都是可评审的 diff。&lt;/li>
+&lt;li>&lt;strong>技术向：AI 指令也用 Markdown。&lt;/strong>&lt;code>AGENTS.md&lt;/code> 和 &lt;code>CLAUDE.md&lt;/code> 就是仓库里的 Markdown。&lt;/li>
+&lt;li>**技术向：让 agent 自己转换。**两个工具都在 MCP 注册表中，也可以直接跑 &lt;code>npx word-to-markdown input.docx&lt;/code>。&lt;/li>
+&lt;/ol>
+&lt;h2 id="一个容易被忽略的代价">一个容易被忽略的代价
+&lt;/h2>&lt;p>往返转换并不无损：法务退回的红线版本里，批注会被丢弃，所有修订会被静默接受。先在 Word 里处理完批注和修订，再转换干净副本并与源文件比对。结构问题解决了，流程问题还得自己兜住。&lt;/p></description></item><item><title>Anthropic 用 agent 写了九成代码，测试是怎么做的？</title><link>https://chengxiaqiucao.github.io/post/178-w01-agent-verification/</link><pubDate>Mon, 30 Nov 2026 00:27:41 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/178-w01-agent-verification/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/cover.webp" alt="Featured image of post Anthropic 用 agent 写了九成代码，测试是怎么做的？" />&lt;p>一个约九成代码由编码 agent 编写和审阅的团队，面对的问题不再是“要不要用 agent”，而是“拿什么证明它写对了”。没有验证回路，同一时间只能跑一两个 agent，因为每一处输出都得人亲自过一遍；有了回路，几十上百个 agent 才能并行。&lt;/p>
+&lt;p>回路的作用有数据支撑。在一项结构化文件生成的内部测试里，让一个独立的评分者按评分表检查 agent 的产物，任务成功率比标准提示循环高出最多 10 个百分点，难题上的提升最大。过去验证昂贵——测试、基准、规格、真实端到端运行都要人写；现在让 agent 生成这些变便宜了，而生成出来的测试和基准是软件，能反复跑，不再额外烧 token。&lt;/p>
+&lt;p>回路还能反过来改进 agent 本身。某个 agent 反复挂在一个检查日志里有无用户数据的测试上，就可以加一条 hook 或在 &lt;code>CLAUDE.md&lt;/code> 里写更明确的规则，这类问题基本就不再犯。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig1_hu_994822f691160fae.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig1_hu_a1a77c97280caa1.webp 480w, https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig1_hu_994822f691160fae.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜测试不稳、太慢，agent 就会学会绕开而不是修&lt;/p>
+&lt;h2 id="先认出三种失败模式">先认出三种失败模式
+&lt;/h2>&lt;p>测试本身也有退化的问题。测试不稳，agent 学会的是重跑而不是修代码；测试太慢，agent 在批次里少跑几轮，定位问题就难。重型测试适合放在提交之前，而不是挂在最外层回路里反复触发。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig2_hu_9e15ee1091bf6cbe.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig2_hu_576b244c2a7b97b2.webp 480w, https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig2_hu_9e15ee1091bf6cbe.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜端到端难糊弄：功能要么通要么不通&lt;/p>
+&lt;h2 id="如果只投一种测试选端到端">如果只投一种测试，选端到端
+&lt;/h2>&lt;p>端到端测试描述真实用户流程：把商品加进购物车、结账、走到确认页。它难以糊弄——整个功能要么通要么不通，完成条件是明确的，坏了能具体告诉人坏在哪。一个单元测试报“30 秒后超时”，端到端测试能给出一张截图，附带对故障的描述。&lt;/p>
+&lt;p>单元测试更快、更稳，但通过它们仍可能把功能弄坏，因为 agent 和测试都没理解整个任务。端到端测试的关键是给 agent 一只手和一双眼睛，让它接触真实运行的系统：用 CDP、模拟器、API harness 去启动、驱动、检查应用。功能地图可以当向导和评分表，它通常从用户视角列出路径、快捷键、选择器和预期结果。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig3_hu_3bba2574efc8d483.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig3_hu_f8e63a8066312bd4.webp 480w, https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig3_hu_3bba2574efc8d483.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜属性测试用生成的边界输入，去推翻不该失败的陈述&lt;/p>
+&lt;h2 id="属性测试抓的是人想不到的边界">属性测试抓的是人想不到的边界
+&lt;/h2>&lt;p>多数测试基于“我觉得这里会出错”，属性测试反过来，先写一条你认为不可能失败的陈述，再用 &lt;code>fast-check&lt;/code>（JS/TS）、&lt;code>Hypothesis&lt;/code>（Python）、&lt;code>proptest&lt;/code>（Rust）之类的库生成成千上万的输入去推翻它。&lt;/p>
+&lt;p>常见属性有几类。往返编码：编码后再解码应回到原值，解析和序列化同理。不变量：账户余额永不为负这类必需成立的事实。幂等性：迁移、归一化、重试做两次和做一次结果相同。等价性：优化后的代码和朴素但正确的代码产出一致。&lt;/p>
+&lt;p>属性库让 agent 保持诚实，因为边界输入不是由写出原代码的那个 agent 带着同样的偏见造出来的。规格已经和生产行为漂移、不再可靠时，属性测试尤其有用。&lt;/p>
+&lt;h2 id="差分测试拿旧系统当判定标准">差分测试拿旧系统当判定标准
+&lt;/h2>&lt;p>大规模迁移、功能应当保持不变时，差分测试很有效：新旧系统喂同样的输入，比结果，不同就是 bug 或破坏性变更。关键是用随机生成的输入或生产流量样本，同时把空白字符这类无关因素归一化，并维护一份“新环境本就该不同”的批准清单。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig4_hu_da0d6b7b96f197e0.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig4_hu_b8152d3ca4ca1136.webp 480w, https://chengxiaqiucao.github.io/post/178-w01-agent-verification/02-fig4_hu_da0d6b7b96f197e0.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜把启动方式写成 skill，agent 提交前自己冒烟&lt;/p>
+&lt;h2 id="验证就是真的把改动跑起来">验证就是真的把改动跑起来
+&lt;/h2>&lt;p>端到端把应用跑通，比测试更重要。iOS 改动不在模拟器里试过就发不出去，agent 也一样：web 改动用浏览器扩展，移动端用 iOS 或 Android 的 MCP，桌面用 computer use，后端就在本地把服务拉起来。&lt;/p>
+&lt;p>把“怎么启动模拟器、怎么跑应用”写成一个叫 &lt;code>verify&lt;/code> 的 skill，放进仓库的 &lt;code>.claude/skills/&lt;/code> 目录，尽量靠近相关代码，须要几个放几个。agent 知道提交前要用它。这个 skill 值得持续打磨：让 agent 自己迭代、压测它，它是冒烟测试工具，必须稳。团队里几乎所有改动都这么测。&lt;/p>
+&lt;h2 id="挂了要有人看规则要代码所有者自己写">挂了要有人看，规则要代码所有者自己写
+&lt;/h2>&lt;p>没人读得完每一个改动，所以用失败来决定什么需要人。agent 跑检查、试图修，同一项检查连着三轮还在挂，就停下来交给人。&lt;/p>
+&lt;p>谁拥有代码，谁写它的检查，并不断调优到这些检查能标出所有者自己会标的问题。检查把审阅者拉进来时，要说明原因，别让人从 diff 里自己猜。&lt;/p>
+&lt;p>团队维护一份 39 项的可靠性清单，每一项都有一个能从 diff 读出的触发条件、一项检查，以及背后的事故或 PR。比如“&lt;code>--resume&lt;/code> 加载了旧会话记录”：会话存储或消息类型变化时，就问新字段能不能安全加载，因为旧记录里没有它。agent 读 diff，只检查触发条件命中的项，通常 3 到 10 条，没人需要背下过去所有故障。&lt;/p>
+&lt;h2 id="一个审阅者多轮叠加">一个审阅者，多轮叠加
+&lt;/h2>&lt;p>改进审阅不是靠堆人。在主审阅者之上再加一个更贵的审阅者，往往不如把主审阅者调好。团队用一份 &lt;code>REVIEW.md&lt;/code> 写明这段代码该注意什么。各轮审阅要建立在彼此之上：把前面轮次的上下文和过去的失败指给下一轮，而不是从头重查，更便宜也查得更多。&lt;/p>
+&lt;h2 id="改动不能修改判定自己的那把尺">改动不能修改判定自己的那把尺
+&lt;/h2>&lt;p>如果一次改动能改掉判定它的检查，检查就废了。代码审阅读的是基线分支上的 &lt;code>REVIEW.md&lt;/code>，从不读 PR 里的改动版本；把关规则所在的分支，改动碰不到。&lt;/p>
+&lt;p>审阅还得对准提交。审阅进行时有人又推了代码，审阅结果就没用了——在一个过期提交上通过审阅毫无意义。团队也先跑便宜的检查：agent 在没本地测试前就推送，等于把本可自己发现的问题耗在共享审阅和 CI 上。开 PR 前，先跑测试、构建、linter，用 hook 在 agent 收尾时触发测试，或者用一条“测试套件通过”的目标来约束。&lt;/p>
+&lt;h2 id="新关卡先观察再强制">新关卡先观察再强制
+&lt;/h2>&lt;p>每个提交都打上它是怎么被验证的标记，标记可以是“无”，这样能查出哪些提交根本没验证过。团队还做过一道提交关卡，会话里没有执行过 &lt;code>/code-review&lt;/code> 或 &lt;code>/verify&lt;/code> 就拦截，分关闭、观察、强制三档。观察档只记录本会被拦下的提交，用来 review 误报、确认没人被误伤；强制档才真拦。提交信息里可以解释为什么没验证。同一会话里被拦两次后，下一次放行——工具并不完美。&lt;/p>
+&lt;h2 id="拿真正出过事的改动给检查打分">拿真正出过事的改动给检查打分
+&lt;/h2>&lt;p>团队定期复核审阅者本身。跟踪的指标包括：合并后被回滚了多少、维护者在合并前打回了多少，以及一组规模匹配、一直没出事的改动作为对照。&lt;/p>
+&lt;p>正式评估的做法是把仓库重建到每次审阅发生时的状态，给一句答案说明 bug 是什么；只有正确描述了那个 bug 的发现才得分。合并且稳定的改动作为对照，防止过度报警。调参集和测试集分开。原始发现、验证后、最终审阅三个阶段的召回率分别统计，才能看出系统有没有把已找到的 bug 又弄丢；把它们合成一个端到端分数，这层差别就看不见了。&lt;/p>
+&lt;p>除了有效性，还要看重要性：技术上都对，人真正在意的是这个 bug 必须修、应该修，还是只是吹毛求疵。审阅会把发现标成“重要”“琐碎”或“既有问题”——最后一种意味着不该让作者为一个本来就存在的 bug 负责。调到下一次改进只会过拟合评估集、而不是真的多抓 bug 时，就停手。&lt;/p>
+&lt;h2 id="漏掉的变成规则规则也要清理">漏掉的变成规则，规则也要清理
+&lt;/h2>&lt;p>把漏检变成规则有两条路。一条是从人工审阅意见和 PR 回滚里找模式：至少在两个 PR 里出现、且能从 diff 识别出来，才算候选；再让三个 agent 尝试推翻它，最后经人工在 PR 里审过。另一条是把三个 bug finder 对着一起已知事故的 PR 重放，至少两个找到，才算可检测的 bug；如果它在很小的 diff 上被漏掉，就值得写进 &lt;code>REVIEW.md&lt;/code>。&lt;/p>
+&lt;p>不稳定测试同样处理：不许跳过，不许加 sleep，不许重试到通过。找不到根因，就删掉这条测试并写清原因。规则也会膨胀——测试套件、验证步骤、&lt;code>.md&lt;/code> 文件只要不清理就只增不减，所以定期整理。&lt;/p>
+&lt;p>把这些搭起来之后，工作重心就从读每一个 diff，转移到定义什么叫“完成”、审阅证据。这正是同时跑起很多个 agent 的前提。&lt;/p></description></item><item><title>测试交给 AI 之后，工程师应做些什么</title><link>https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/</link><pubDate>Thu, 19 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/cover.webp" alt="Featured image of post 测试交给 AI 之后，工程师应做些什么" />&lt;p>几周前，一家做企业软件的小团队遇到一个新瓶颈：手工验证。写代码变快了，测试这边跟不上。当时的判断是，测试要跟上越来越多的改动，唯一的办法是把 AI 引进来；具体做法是用风险评估决定哪些活完全交给机器、哪些留给人。当时答应回头汇报，下面就是后续。&lt;/p>
+&lt;p>先看压力是怎么来的。三件事同时发生，全砸在测试头上。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig1_hu_f944568c8d66742.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig1_hu_33f28d065f3c4aeb.webp 480w, https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig1_hu_f944568c8d66742.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜产能涨、代码涨，人手却在收缩&lt;/p>
+&lt;h2 id="活变多了">活变多了
+&lt;/h2>&lt;p>用 &lt;code>Jira&lt;/code> 和 &lt;code>GitHub&lt;/code> 的数据画了一张图。活跃开发者的定义是一个月合并超过五个 PR。&lt;/p>
+&lt;p>数字有点噪声，因为工单的写法变了：过去大多由产品负责人手写，后来用 &lt;code>ChatGPT&lt;/code> 润色，现在人人都在用 Claude 加 &lt;code>Jira MCP&lt;/code>：Claude 写第一版，人来检查和修改。&lt;/p>
+&lt;p>趋势很清楚。三年里，同样六七个人的团队，交付量大致持平。一月把工具从 &lt;code>Cursor&lt;/code> 换成 &lt;code>Claude&lt;/code> 之后，2026 年同一个团队每月完成的工单比 2025 年多了约 44%（不算缺陷），每月合并的 PR 大致翻倍。从五月起，每个工单携带的代码量约是过去的三倍：工单变大了，单个工单里塞进的功能多了。&lt;/p>
+&lt;h2 id="人变少了">人变少了
+&lt;/h2>&lt;p>同一时期，测试团队从 2.5 人缩到 2 人：其中一位测试工程师有一半时间在做别的岗位。活涨、人降，手工验证的口子就是这么撕开的。&lt;/p>
+&lt;h2 id="到达测试之前的评审变少了">到达测试之前的评审变少了
+&lt;/h2>&lt;p>数据同样有噪声。2024 年 12 月为什么突然跳了一下，现在已经记不清了，但趋势清楚。2025 年，约四分之一的 PR 在没有其他开发者评审的情况下被合并。2026 年，这个比例到了一半，评审只由提交者自己借助 AI 完成。&lt;/p>
+&lt;p>由于代码评审不得不适应开发速度，测试因此成了主要的人工检查环节。即然提交者自己就能合并，到测试手里的东西就更需要有人兜底。活更多、人更少、到手之前评审更少。如果还坚持大部分靠手工测，结果不难想象。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig2_hu_c65b98987c334eeb.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig2_hu_19508539b965fd9f.webp 480w, https://chengxiaqiucao.github.io/post/169-n06-what-stayed-human/02-fig2_hu_c65b98987c334eeb.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜agent 管执行，人守着最终裁决&lt;/p>
+&lt;h2 id="搭了什么">搭了什么
+&lt;/h2>&lt;p>这套东西由一位叫 Javier 的测试工程师用 &lt;code>Claude Code&lt;/code> 搭起来。春天还只是一个技能，后来长成了一整套测试工具箱，布署进了日常流程。几个原则撑起了这套流程。&lt;/p>
+&lt;p>每天从排好序的队列开始。早上第一件事，测试工程师启动一次扫描：一个 &lt;code>agent&lt;/code> 走查每个待做工单，梳理每处改动碰到了哪些地方，跑已有测试，然后把队列排好序。&lt;/p>
+&lt;p>接下来由人决定测什么。agent 会提议这一轮怎么花时间：一组碰到同一块产品的工单、风险最高的那个，或者几个能快速拿下的。提议归提议，选哪一组由人定。&lt;/p>
+&lt;p>先拿最便宜的证据。agent 把验收标准拆成小断言，每个用能判定它的最省事的方式去查：一个已有的测试，或者直接看代码。剩下的才送到浏览器里。&lt;/p>
+&lt;h2 id="对着断言反着来">对着断言反着来
+&lt;/h2>&lt;p>一个被要求&lt;strong>验证&lt;/strong>工作的 AI，倾向于确认工作本身，因为需求和代码用的是同一批词。所以针对每个断言，agent 必须说出什么能证明它是错的。然后去看没人盯的地方：空值、最大值、两个开关同时打开、流程走到一半刷新。&lt;/p>
+&lt;p>结论留给人。测试工程师复核查了什么，回答 agent 提出的问题，要求补测更多场景。最终判断留在人这里，即便所有检查都通过。agent 永远不能把工单推进到 &lt;code>Done&lt;/code>，未经允许也不能提缺陷单。&lt;/p>
+&lt;p>那块看板本地运行，也是用一个 Claude 技能搭的，是测试工程师管理测试的唯一入口：查过的场景、证据（视频和截图）、agent 的问题、要求补测的请求都在上面。上面那句话最贴切：“结论是你的，永远不会替你填。”&lt;/p>
+&lt;p>按团队自己的估算，agent 现在承担了一个工单上约 75% 到 85% 的动手执行，每张工单跑 16 到 29 个场景，测试工程师回答大约五个问题。这是一周会话的估算，不是精确测量。&lt;/p>
+&lt;h2 id="没发生的事">没发生的事
+&lt;/h2>&lt;p>低风险工单的完全自动化还没实现。原因有两个：一是测试团队不愿意完全放手，团队仍想看到查了什么，不想彻底外包给 AI、和产品失去接触；二是这事优先级不高，当前分类器很少把工单标成低风险，能外包的本来就不多。&lt;/p>
+&lt;p>现在的状态是：测试团队跟上了验证的浪头，但很勉强。左移（&lt;code>shift-left&lt;/code>）的需求测试已经放弃，没时间做。团队忙，而且比主动更偏被动。工单处理不及时，队列就开始失控。&lt;/p>
+&lt;p>九月十月发现并修掉的缺陷数量猛增。一部分是新这套东西找出来的，一部分可能是夏天那些评审变少的代码带进来的；两者怎么分，目前还不清楚。这套做法很难长期持续，因为 AI 越好、工程侧的 &lt;code>harness&lt;/code> 越强，工程产出还会继续加速。&lt;/p>
+&lt;h2 id="下一步押在哪">下一步押在哪
+&lt;/h2>&lt;p>几个可能的方向。测试这边可以让多个 agent 并行跑，人不停切换、不停做决定。也可以把测试做成一门 &lt;code>quality-harness engineering&lt;/code>：设计上下文、工具和 agent 的交互方式，在安全的地方把人从循环里拿掉。还有一个是加州的风险投资商不再替小企业补贴 AI 订阅，大家回去手写代码。&lt;/p>
+&lt;p>押注落在第二个方向。瓶颈一直在移动，这一次穿过去的办法不是多招测试，而是把现有这些人周围的系统做扎实。&lt;/p></description></item><item><title>花了42 分钟、用了92000 个 token，AI才跑完一次登录</title><link>https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/</link><pubDate>Thu, 19 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/cover.webp" alt="Featured image of post 花了42 分钟、用了92000 个 token，AI才跑完一次登录" />&lt;p>一个无聊的问题，配一个无聊的答案：一台现成的 Mac mini 上跑一个 300 亿参数的本地模型，能不能给自家金融 App 写 Android UI 测试，哪怕只写其中最枯燥的那部分。不接云，不订订阅，就一台已有的机器和一个已经下载好的模型。短答案是&amp;quot;有时候&amp;quot;。长答案花了好几周，产出一份 198 页、自己跟自己打架的报告。&lt;/p>
+&lt;h2 id="设备与模型">设备与模型
+&lt;/h2>&lt;p>装置本身很具体：M4 Pro 的 Mac mini，48 GB 统一内存；Pixel 模拟器跑 Android 13（API 33）；Java 21、Maven，测试栈是 TestNG 7.11.0、Appium Java Client 10.0.0、Appium Server 3.0.2、UiAutomator2 5.0.4、Selenide 7.0.6，报告交给 Allure。模型侧是 Ollama 加 OpenCode 1.17.11，主模型 &lt;code>Qwen3-Coder-30B&lt;/code>，混合专家，305 亿总参数、33 亿激活，量化到 &lt;code>Q4_K_M&lt;/code>，约 18.5 GB。第二个是 278 亿的稠密模型，约 17 GB；文档把它写成 Qwen3.6 27B，这个名字没核实过。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig1_hu_6dd5327ba02debf2.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig1_hu_9f40a6235273760d.webp 480w, https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig1_hu_6dd5327ba02debf2.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜设备与模型清单，先看清实验装置&lt;/p>
+&lt;h2 id="第一次尝试是把它累垮了">第一次尝试，是把它累垮了
+&lt;/h2>&lt;p>第一次把整套活一次派下去：架构、Maven 工程、依赖版本、Appium 与模拟器配置、driver 生命周期、Page Object、测试、编译、端到端运行、Git，一个提示里全要。模型在 3.1 万到 3.3 万 token 附近忘了开头给的约束。编造依赖版本、用不兼容的 API，把 driver 生命周期写两遍，加了没人要的抽象，在该写测试的地方写了 &lt;code>assertTrue(true)&lt;/code>，在任何东西通过之前就提交了代码。&lt;/p>
+&lt;p>由于一次请求里塞进了太多彼此耦合的任务，模型不是变蠢，是被塞垮的。于是把范围砍到一个 DriverManager、一个 BaseTest、一个冒烟测试。就在这里发生了没预料到的事：那个 278 亿的模型评审这一小片代码时抓到一个真实的 bug，&lt;code>AndroidDriver&lt;/code> 从没通过 &lt;code>WebDriverRunner&lt;/code> 注册到 Selenide，Selenide 其实什么都没在驱动。这个漏网之鱼此前没人看见。修掉之后冒烟测试第二次就过了。算不上胜利，但一个本以为没用的模型给出了真结果。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig2_hu_ea38cd2670fa0c5c.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig2_hu_8baa9991bebda634.webp 480w, https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig2_hu_ea38cd2670fa0c5c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜一次登录烧掉 42 分钟和九万多 token&lt;/p>
+&lt;h2 id="42-分钟一次登录">42 分钟，一次登录
+&lt;/h2>&lt;p>完整场景通过 Appium MCP 跑：引导页、登录、关掉快速登录的底部弹层、在主界面翻一翻。只用一个 MCP server，不是一大群。耗时 42 分 24 秒，约 9.2 万 token。四十二分钟，为一次登录。&lt;/p>
+&lt;p>时序拆开看更枯燥，索性压缩着列：找到跳过引导的按钮约 8 秒，一次点击 15 到 16 秒，一次截图 7 到 14 秒，一次层级 dump 9 到 30 秒，找到登录框 17 到 18 秒，点元素 18 到 19 秒，输入一个值约 4 秒。有些查找能到 35 秒，查找失败一次约一分钟，收尾关停 38 秒。除此之外，模型反复索要本来就有的截图和层级、来回滑动、点坐标、按返回键、重新分析已经查过的状态。&lt;/p>
+&lt;p>慢本身不算错。慢叠加错才是问题：有一轮报告 &lt;code>BUILD SUCCESS&lt;/code>，实际跑的是 LoginIT 而不是 &lt;code>LogoutIT&lt;/code>。绿灯并没有确认真正要跑的那个测试。这更像验证设计的 bug，而不是模型的 bug，可它把&amp;quot;42 分钟&amp;quot;变成了&amp;quot;42 分钟且没有结果&amp;quot;。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig3_hu_59b9c93d5b88c631.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig3_hu_d9268e63e4a0f257.webp 480w, https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig3_hu_59b9c93d5b88c631.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜链上多处一起断，不只是模型不够聪明&lt;/p>
+&lt;h2 id="失败来自不同层面">失败来自不同层面
+&lt;/h2>&lt;p>还有几类失败，性质各不相同。模型把 MASKED 这串字面文本输进登录框，因为它把规格里的脱敏策略当成了一个要输入的值。密码跑到了登录框里，因为调 &lt;code>set_value&lt;/code> 时没带上密码框的 &lt;code>elementUUID&lt;/code>。&lt;/p>
+&lt;p>用 &lt;code>touch_outside&lt;/code> 关掉快速登录弹层一直不稳，直到换成系统的 Android 返回键。&lt;/p>
+&lt;p>多加上下文、再塞一个 agent 都解决不了这些，由于这些失败分属不同层面：数据策略、工具契约，以及一个不会安静下来的界面。&lt;/p>
+&lt;p>报告本身也是个问题。198 页，约 14800 词，由大概二十几份文档拼贴而成，没有封面、没有日期、没有作者，开头是一份报告的中段，结尾停在一个 YAML 块上。认证流程被描述了十五六遍，touch_outside 十三遍，MASKED 十六遍。结论还互相打架。一页说&amp;quot;没有创建出可用的 Android 测试框架&amp;quot;，另一页说&amp;quot;最小框架：可用。LoginIT：可用&amp;quot;，第三页说&amp;quot;代码生成：禁止&amp;quot;。没有一句是谎话，每一句都来自不同阶段、各有各的完成定义。第一句是大自治那次，第二句是最小切片，第三句出自 locators 还没建立之前。可读者分不清该信哪一句：翻开开头是失败，翻到中间是能用，翻到结尾是禁止。&lt;/p>
+&lt;p>教训很无聊，是踩坑换来的：每一条结论都标日期，只维护一张状态表，别把不同阶段的报告订成一个 PDF。否则，一次诚实的实验读起来会像一份自我推翻的宣传册。文档里原本带着内部名称、主机和测试数据，发表前全清掉了。&lt;/p>
+&lt;h2 id="外部证据怎么说">外部证据怎么说
+&lt;/h2>&lt;p>人们最先引用的是 SWE-bench Verified。官方的 OpenHands 加 Qwen3-Coder-30B-A3B-Instruct 提交解出了 500 个实例里的 258 个，51.6%，pass@1，不给提示、不给测试知识。&lt;/p>
+&lt;p>这是真结果，不该一笔带过。可这个基准测的是 Python 仓库、简单的工具集、确定性的测试，没有模拟器、没有设备，也没有登陆界面。模型有一半时间能解对一道简短、隔离、可测试验证的 bug，另一半解不对。&lt;/p>
+&lt;p>自治工作里一半失败不可接受；对人会先读一遍的草稿，可能有用。这个基准告诉边界在哪，没告诉你模型擅长移动端测试。差一点就写成那样。&lt;/p>
+&lt;p>移动端的研究更薄，指向却一致。2023 年一篇 QRS 论文发现，ChatGPT 写出的 Appium 脚本语法正确，却用了不兼容或已废弃的 API，还处理不好输入焦点和弹窗。2024 年一项覆盖 9 个模型、115 个真实 App 的研究，用文本或 XML 时页面通过率约 71%，用截图时约 65%，缺陷发现接近 51%，而提升大多来自人去打磨输入。ScenGen 用五个分工不同的 agent 拿到结果，那是一套架构，不是一句&amp;quot;生成个测试&amp;quot;的提示词。&lt;/p>
+&lt;h2 id="工具调用才是断掉的地方">工具调用才是断掉的地方
+&lt;/h2>&lt;p>Qwen3-Coder 常丢掉工具调用的开标签；另有报告说经 Ollama 的 qwen3-coder:30b 把工具调用当纯文本返回。即然一步出错会让后面全跟着错，二十步在每步 95% 可靠率下只剩约 36% 成功，90% 时只有 12%。&lt;/p>
+&lt;p>上下文也是一团乱。Ollama 按显存挑默认值：24 GiB 以下 4K，24 到 48 GiB 之间是 32K，48 及以上 256K。第一次跑是 32K，提到 128K 之后更稳，没更快，多余的动作还在。&amp;ldquo;分配了 128K&amp;quot;不等于&amp;quot;用好了 128K&amp;rdquo;，长上下文模型从输入中部检索的能力还会变差。&lt;/p>
+&lt;p>真正断掉的地方，是五层叠在一起：丢失的工具调用；一段满是动画和系统弹窗的长循环，早期错误一路传递；9.2 万 token 的日志和 XML，有用的那点可能藏在任意位置；每个动作 8 到 35 秒，&amp;ldquo;试一次、读结果、改&amp;quot;不再划算；再加上没有确定性的验证。最后那层最危险，因为 BUILD SUCCESS 会凭空制造信心。&lt;/p>
+&lt;h2 id="分析里的三个错">分析里的三个错
+&lt;/h2>&lt;p>复盘下来，有三个分析错误，而且是同一个毛病。把&amp;quot;一个文件、一个模板、自动检查就够了&amp;quot;当成结论写出来，读过的任何研究都不支持。一个文件里有三十次设备交互，比十个文件、每个一条命令加确定性结果更难。真正救你的是短的反馈回路，不是文件小。&lt;/p>
+&lt;p>第二个错，是写到&amp;quot;几十个 MCP 工具&amp;rdquo;。其实只有一个 server。一个看起来合理的细节比&amp;quot;不知道&amp;quot;更糟，因为它听着对，而且没人去核。&lt;/p>
+&lt;p>第三个错，是差点把 SWE-bench 的 51.6% 读成&amp;quot;适合移动端&amp;quot;。那个基准测的就是带测试的短 Python 任务，仅此而已。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig4_hu_fa031afb986b996c.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig4_hu_83d1bbd02c05a1a9.webp 480w, https://chengxiaqiucao.github.io/post/170-n10-local-llm-android/03-fig4_hu_fa031afb986b996c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜把模型当函数，用编译关卡和止损线兜底&lt;/p>
+&lt;h2 id="一套收敛的配置长什么样">一套收敛的配置长什么样
+&lt;/h2>&lt;p>收敛出的配置小得多。模型是一个函数，不是 agent：输入一份 &lt;code>login_page.xml&lt;/code> 快照，再加一个现成的 ProfilePage.java 当样式范例，输出一个 &lt;code>LoginPage.java&lt;/code>。模型从不调用 Appium，不挑工具，不持有状态，从而把不确定的设备交互挡在外面。这套配置搭好后做了 dry run，全部主张就这些：一次预演，不是生产记录。&lt;/p>
+&lt;p>Modelfile 的关键参数：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-fallback" data-lang="fallback">&lt;span class="line">&lt;span class="cl">FROM qwen3-coder:30b
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PARAMETER num_ctx 32768
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PARAMETER temperature 0.15
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PARAMETER top_p 0.8
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PARAMETER repeat_penalty 1.05
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">PARAMETER num_predict 2048
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>为什么是 32K 不是 128K？一页源码加一个例子轻松放得下，128K 是一次长 MCP 会话的体量，不是这个任务的。更多上下文不自动等于更好。&lt;/p>
+&lt;p>主要的保险是一个 locator 检查，模型不许自己编 id：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="kn">import&lt;/span> &lt;span class="nn">re&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">xml_ids&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">page_source&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="nb">set&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">re&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">findall&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="sa">r&lt;/span>&lt;span class="s1">&amp;#39;resource-id=&amp;#34;([^&amp;#34;]+)&amp;#34;&amp;#39;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">page_source&lt;/span>&lt;span class="p">))&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">def&lt;/span> &lt;span class="nf">java_ids&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">java&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">return&lt;/span> &lt;span class="nb">set&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">re&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">findall&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="sa">r&lt;/span>&lt;span class="s1">&amp;#39;AppiumBy\.id\(&amp;#34;([^&amp;#34;]+)&amp;#34;\)&amp;#39;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">java&lt;/span>&lt;span class="p">))&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">unknown&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">java_ids&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">java&lt;/span>&lt;span class="p">)&lt;/span> &lt;span class="o">-&lt;/span> &lt;span class="n">xml_ids&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">page_source&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>unknown 非空就是错误，不是&amp;quot;差不多对&amp;quot;。错误回灌进提示词，最多试三次，然后过编译关卡：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="n">subprocess&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">run&lt;/span>&lt;span class="p">(&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="p">[&lt;/span>&lt;span class="s2">&amp;#34;mvn&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;-q&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;-DskipTests&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="s2">&amp;#34;test-compile&amp;#34;&lt;/span>&lt;span class="p">],&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">cwd&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="n">project_root&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>这些检查抓得住语法、编造的 id 和编译问题，抓不住含义：错误的等待、错误的 API、一个匹配到两个元素的 locator。&lt;/p>
+&lt;p>还有些局限没有解决。iOS 上的 XCUITest 没有 resource-id，只有 name、label、value；没设 accessibility identifier 就只剩文本，而文本随语言变。屏幕外元素、系统告警、键盘、WebView、React Native 或 Flutter 的内容，常常根本不出现在快照里。&lt;/p>
+&lt;p>Android 上 Compose 常给出空的 resource-id，testTag 不开 &lt;code>testTagsAsResourceId&lt;/code> 就不可见，合并语义还会藏起子元素。手势从 XML 里根本读不出来：是 click、longClick、swipe 还是 drag？模型默认 &lt;code>click()&lt;/code>，能编译，但是错的。&lt;/p>
+&lt;p>所以定位器不需要模型，需要一个解析器：&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;span class="lnt">8
+&lt;/span>&lt;span class="lnt">9
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="kn">import&lt;/span> &lt;span class="nn">xml.etree.ElementTree&lt;/span> &lt;span class="k">as&lt;/span> &lt;span class="nn">ET&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="n">root&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">ET&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">parse&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;login_page.xml&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">getroot&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="k">for&lt;/span> &lt;span class="n">node&lt;/span> &lt;span class="ow">in&lt;/span> &lt;span class="n">root&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">iter&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;node&amp;#34;&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">rid&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">node&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;resource-id&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">text&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">node&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;text&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">desc&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">node&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;content-desc&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="bp">cls&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">node&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;class&amp;#34;&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">if&lt;/span> &lt;span class="n">rid&lt;/span> &lt;span class="ow">or&lt;/span> &lt;span class="n">text&lt;/span> &lt;span class="ow">or&lt;/span> &lt;span class="n">desc&lt;/span>&lt;span class="p">:&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nb">print&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">rid&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">text&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">desc&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="bp">cls&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">node&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">get&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="s2">&amp;#34;bounds&amp;#34;&lt;/span>&lt;span class="p">))&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>iOS 上对 &lt;code>XCUIElementType*&lt;/code> 用 name、label、value 做同样的事。元素不在快照里，工具就该说&amp;quot;不在快照里，滚动后重新 dump&amp;quot;，而不是编一个 id。解析器更快、更稳，而且不会幻觉。&lt;/p>
+&lt;p>分工可以按这个来布署：locator 由解析器或 Appium Inspector 出，绝不由模型出；Page Object 草稿的结构来自本地模型、locator 来自解析器，然后过 locator 检查和编译；失败分诊交给拿得到日志和页面源码的模型，人来拍板；自主设备控制交给云端模型或人。真正该盯的指标是从场景描述到被接受的可用测试的耗时，旁边并列编译次数、人工修正次数、假 BUILD SUCCESS 次数、真实界面上缺失的 locator 数。&lt;/p>
+&lt;p>还要有一条止损线，免得争论变成口味之争：拿十个真实界面，如果少于七个能走完&amp;quot;快照、生成、locator 检查、编译、冒烟，且最多人工修一次&amp;quot;就停。别加 agent，别加上下文，别重写提示词。停下来本身也是一个结果。&lt;/p>
+&lt;p>本地模型没有取代人。这个模型找到了一个此前漏掉的 bug，帮着写草稿，加速了一部分体力活；也为一次登录花了 42 分钟，对着错的测试打出了绿灯。两件事都成立。模型不是系统，系统才是那个检查输出的东西。在让模型碰测试之前，先问清楚什么能证明它做对了。答案是&amp;quot;人会看一眼&amp;quot;，那是草稿；是&amp;quot;编译并跑测试&amp;quot;，那是工程；是&amp;quot;模型自己会搞清楚&amp;quot;，那就是在为一次登录付 42 分钟和 9.2 万个 token。&lt;/p></description></item><item><title>移除AI模型来测试 MCP server的七个步骤</title><link>https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/</link><pubDate>Thu, 12 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/cover.webp" alt="Featured image of post 移除AI模型来测试 MCP server的七个步骤" />&lt;p>一个 &lt;code>MCP&lt;/code> server 能启动、不报错，跟它真的能用是两回事。每个工具是否接受你以为的参数，返回值是不是模型期望的结构，失败时究竟算工具报错还是协议报错——这几件事，靠把 server 挂进 AI 客户端再问模型，往往问不出来。那条链路慢，而且模型横在你和 bug 中间。&lt;/p>
+&lt;p>更直接的做法是把模型拿掉：用一个本地 Web UI 直连 server，把它提供的工具、资源、提示列出来，逐个手工调用，同时把每一帧 &lt;code>JSON-RPC&lt;/code> 报文看完整。下面是一整轮调试会话的七个步骤，从启动到接上自己的服务。&lt;/p>
+&lt;h2 id="先把模型从链路里摘出去">先把模型从链路里摘出去
+&lt;/h2>&lt;p>多数人的排查方式是接客户端、发指令、盯结果。问题在于，当结果不对，你分不清是工具参数写错了、server 没应答、还是模型自己理解偏了。&lt;/p>
+&lt;p>直连的价值就在这里：调用是你发的，参数是你填的，回包是原样的。需要回答的四个问题变得可判定——工具收没收到预期参数、返回结构对不对、失败以哪种形式表达、耗时是否异常。模型只在最后一步才该出现。&lt;/p>
+&lt;h2 id="一条命令起一个本地调试台">一条命令起一个本地调试台
+&lt;/h2>&lt;p>不需要安装，也不需要构建：&lt;/p>
+&lt;p>&lt;code>npx mcp-master-tester&lt;/code>&lt;/p>
+&lt;p>浏览器打开 &lt;code>http://127.0.0.1:6280&lt;/code>。端口被占用就换一个：&lt;/p>
+&lt;p>&lt;code>PORT=7000 npx mcp-master-tester&lt;/code>&lt;/p>
+&lt;p>后端是 &lt;code>Express&lt;/code>，前端是原生 JavaScript，几秒就能起来，还会跟随系统的深浅色主题。前置条件只有 &lt;code>Node.js 20&lt;/code> 或更高版本。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig1_hu_1b1963078691f52f.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig1_hu_e143bef9c28290dc.webp 480w, https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig1_hu_1b1963078691f52f.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜调用方、协议层、被测服务三层关系，排查时先看中间的报文&lt;/p>
+&lt;h2 id="先连参考实现看健康的服务长什么样">先连参考实现，看健康的服务长什么样
+&lt;/h2>&lt;p>连接表单默认填好了一个 &lt;code>stdio&lt;/code> 连接到官方参考 server：&lt;/p>
+&lt;p>&lt;code>npx -y @modelcontextprotocol/server-everything&lt;/code>&lt;/p>
+&lt;p>点连接后，后端把 server 作为子进程拉起，跑完 &lt;code>initialize&lt;/code> 握手，侧栏就列出它提供的全部能力：tools、resources、resource templates、prompts。&lt;/p>
+&lt;p>先连参考实现而不是自己的代码，理由是它把协议里的每种特性都跑了一遍。见过健康的服务长什么样，自己服务里的异常才显眼。这一步也很适合用来确认你的客户端环境本身没问题。&lt;/p>
+&lt;h2 id="表单由-schema-生成必填项在发送前就拦住">表单由 schema 生成，必填项在发送前就拦住
+&lt;/h2>&lt;p>选中一个工具，界面会读它的 &lt;code>inputSchema&lt;/code> 自动生成表单：字符串、数字、整数变成输入框，布尔值变成开关，&lt;code>enum&lt;/code>（含 oneOf / const 带标题）变成下拉，数组变成多选，对象给一个 JSON 编辑器。&lt;/p>
+&lt;p>必填字段在请求发出前就校验，缺参数会在表单层被挡下，而不是变成一句含糊的 server 错误。表单碍事时可以切到 &lt;code>Edit as JSON&lt;/code> 直接写参数。工具慢就设超时，长任务会从 &lt;code>notifications/progress&lt;/code> 流式回传进度；带破坏性标注的工具会先要一次确认。&lt;/p>
+&lt;p>结果查看器把回包拆开显示：文本（JSON 会格式化）、图片和音频、资源链接与内嵌资源、&lt;code>structuredContent&lt;/code>，以及这次调用花了多久。每个工具还保留自己的调用历史，换参数重跑可以直接对照。&lt;/p>
+&lt;h2 id="两种失败必须分开看">两种失败必须分开看
+&lt;/h2>&lt;p>这是整轮调试里最值得记住的一点。工具失败有两种表达方式：&lt;/p>
+&lt;ul>
+&lt;li>返回 &lt;code>isError: true&lt;/code> 的结果，表示工具跑完了并报告失败&lt;/li>
+&lt;li>调用本身抛 &lt;code>JSON-RPC&lt;/code> error，表示协议层断了&lt;/li>
+&lt;/ul>
+&lt;p>调试台把两者分开显示，这不是洁癖。如果本该返回 &lt;code>isError&lt;/code> 的场景抛成了协议错误，另一端的模型能拿到的信息会少得多，很可能只看到一次失败而不知道原因。这被列为 &lt;code>MCP&lt;/code> server 里最常见的 bug 之一，值得在自测清单里单列一项。&lt;/p>
+&lt;h2 id="资源提示与中途追问">资源、提示与中途追问
+&lt;/h2>&lt;p>静态资源点一下就读。带变量的资源模板（形如 &lt;code>file:///{path}&lt;/code>）会给每个变量一个输入框，填完再读；文本和 blob 内容都能显示，可以确认二进制资源没有在传输中被破坏。&lt;/p>
+&lt;p>提示也一样，选中后填参数，界面给出模板返回的完整消息——这是检查参数替换是否符合预期最快的方式。&lt;/p>
+&lt;p>有些 server 会在调用中途通过 &lt;code>elicitation/create&lt;/code> 反过来问用户要信息。调试台会按 &lt;code>requestedSchema&lt;/code> 生成表单，把你的回答送回去，URL 模式也支持。如果服务用了 elicitation，这是不接真实客户端就能测完整往返的最简办法。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig2_hu_28faf266d31f73b8.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig2_hu_9f3765da60d3ed87.webp 480w, https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig2_hu_28faf266d31f73b8.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜区分正常回包、&lt;code>isError&lt;/code> 与协议错误三条分支，中途追问仍在同一次会话内&lt;/p>
+&lt;h2 id="结果不对时先读报文再读代码">结果不对时，先读报文再读代码
+&lt;/h2>&lt;p>协议日志按时间从旧到新记录：双向每一帧 &lt;code>JSON-RPC&lt;/code>、请求到响应的耗时、server 的 stderr、notifications/message 日志条目，还能用 &lt;code>logging/setLevel&lt;/code> 调整服务端日志级别。&lt;/p>
+&lt;p>顺序很重要。结果看着不对时，先读原始帧再翻自己的代码：客户端到底发了什么、server 有没有应答、花了多久。很多「工具坏了」最后都是这里能一眼看出的错配——参数名写错、响应里少了字段、或者进程崩溃把堆栈打到了 &lt;code>stderr&lt;/code>。&lt;/p>
+&lt;h2 id="手工能跑通模型仍可能用错">手工能跑通，模型仍可能用错
+&lt;/h2>&lt;p>工具手工调用一切正常，模型却可能用错，因为模型只知道定义里写了什么。&lt;code>Lint&lt;/code> 报告按规范和良好实践逐条检查每个工具定义：&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>inputSchema&lt;/code> 与 &lt;code>outputSchema&lt;/code> 必须是 object 类型&lt;/li>
+&lt;li>每个 required 字段都得真实定义过&lt;/li>
+&lt;li>properties 应带 type 和 description&lt;/li>
+&lt;li>工具名格式规范且不重复&lt;/li>
+&lt;li>工具应带 annotations（例如是否只读、是否破坏性）&lt;/li>
+&lt;/ul>
+&lt;p>该把 lint 结果当 bug 处理：缺 description，模型就只能猜参数用途；缺 annotation，客户端没法在破坏性操作前提醒用户。改完定义、重连、再跑一次 lint，直到干净。&lt;/p>
+&lt;h2 id="接到自己的服务">接到自己的服务
+&lt;/h2>&lt;p>按部署形态选连接方式：&lt;/p>
+&lt;ul>
+&lt;li>本地 npm 包（&lt;code>stdio&lt;/code>）：命令 &lt;code>npx&lt;/code>，参数 &lt;code>-y @modelcontextprotocol/server-filesystem /path/to/dir&lt;/code>&lt;/li>
+&lt;li>本地脚本（&lt;code>stdio&lt;/code>）：命令 &lt;code>python&lt;/code>，参数 &lt;code>my_server.py&lt;/code>，按需填工作目录&lt;/li>
+&lt;li>需要密钥（&lt;code>stdio&lt;/code>）：点 &lt;code>+ var&lt;/code>，例如 &lt;code>GITHUB_PERSONAL_ACCESS_TOKEN&lt;/code>&lt;/li>
+&lt;li>远端现行规范（&lt;code>Streamable HTTP&lt;/code>）：填 &lt;code>https://host/mcp&lt;/code>，必要时加 Bearer token&lt;/li>
+&lt;li>远端旧规范（&lt;code>SSE&lt;/code>）：填 &lt;code>https://host/sse&lt;/code>&lt;/li>
+&lt;/ul>
+&lt;p>远端流量经 Node 后端转发，不会撞上浏览器 &lt;code>CORS&lt;/code>。凭据缺失时也有兜底：远端返回 401 会提示输入 token 后重试；&lt;code>stdio&lt;/code> 进程崩溃且 stderr 提到缺密钥时，会建议把它加成环境变量重连；名字里含 KEY、TOKEN、SECRET、PASSWORD 的变量自动打码。&lt;/p>
+&lt;p>连通之后可以存成 profile，但 profile 只存名字、不存密钥，所以每次连接仍要重新输入。&lt;/p>
+&lt;h2 id="本地工具的边界">本地工具的边界
+&lt;/h2>&lt;p>这个调试台能执行你在 &lt;code>stdio&lt;/code> 表单里填的任何命令，因此设计上刻意只留在本地：后端只监听 &lt;code>127.0.0.1&lt;/code>，Host 头不是本机或 localhost 的请求一律拒绝（挡掉恶意站点的 DNS rebinding），密钥只存在于浏览器标签页和后端进程的内存里，点 Run 之前什么都不会执行。&lt;/p>
+&lt;p>还没覆盖的两处要心里有数：远端 server 的 &lt;code>OAuth&lt;/code> 登录流程尚不支持，得用 Bearer token 或自定义头；&lt;code>sampling/createMessage&lt;/code> 与 roots 不会向 server 声明。&lt;/p>
+&lt;h2 id="每次改动后的固定动作">每次改动后的固定动作
+&lt;/h2>&lt;p>连上、跑 lint、把改过的工具逐个调一遍、扫一遍协议日志里的报错和慢响应——这四步可以固化成每次改 server 的收尾动作。&lt;/p>
+&lt;p>它解决的其实是一个朴素的问题：调试 &lt;code>MCP&lt;/code> server 不该非得把模型拉进来。调用直连、参数由 schema 生成、报文逐帧可见、定义按规范校验，模型该依赖的那份描述也就顺带被验过了。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig3_hu_62beebd114205859.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig3_hu_508fa6402f812942.webp 480w, https://chengxiaqiucao.github.io/post/153-mcp-server-direct-test/01-fig3_hu_62beebd114205859.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜重连、校验定义、复调改动工具、扫协议日志，构成一个可重复的收尾动作&lt;/p></description></item><item><title>没有专职 QA，每晚跑 300 条端到端流程：一套自建设备实验室怎么搭起来</title><link>https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/</link><pubDate>Thu, 05 Nov 2026 09:00:00 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/cover.webp" alt="Featured image of post 没有专职 QA，每晚跑 300 条端到端流程：一套自建设备实验室怎么搭起来" />&lt;p>「谁做的功能谁测」，在应用还小的时候是很好的分工。业务线一条条加、工程师一个个进来之后，裂缝出现了：新功能被认真测过，几个月前上线的功能却几乎没人再回头看。回归缺陷开始先到用户手里，再回到团队。&lt;/p>
+&lt;p>有个具体的场景很典型：火车业务里改了一个共享组件，结果把大巴业务的某个页面弄坏了，团队在发布前一天从聊天群里才知道。当时唯一的安全网是全员集中手测，覆盖度取决于谁还记得什么；每多一位工程师，就多出几种「没人负责」的破坏路径。&lt;/p>
+&lt;p>缺的不是更多测的人手，是让应用自己反复检查自己的能力。&lt;/p>
+&lt;h2 id="一选型要的是能在-pr-里评审的测试">一、选型：要的是能在 PR 里评审的测试
+&lt;/h2>&lt;p>团队先定了标准：开发者应该能在几分钟内写出可靠的端到端测试，而且覆盖的不只是应用自身的页面，还要能走进第三方支付应用、系统弹窗和相机。&lt;/p>
+&lt;p>把现成方案摆开评估：&lt;/p>
+&lt;ul>
+&lt;li>框架自带的集成测试方案要把测试编译进应用，每改一次都要走一遍慢速重建&lt;/li>
+&lt;li>面向跨端的另一套 Flutter 方案同样绕不开编译与重建开销&lt;/li>
+&lt;li>老牌跨平台自动化框架能力很全，但配置重、等待不稳&lt;/li>
+&lt;li>两套原生框架都很强，代价是 Android 与 iOS 各维护一套用例&lt;/li>
+&lt;/ul>
+&lt;p>每个都解决了问题的一部分，没有一个同时给出「快速反馈 + 跨端覆盖 + 开发者愿意写」这三样。&lt;/p>
+&lt;p>最后选中的方案是纯 YAML 的流程描述。第一条流程只花了大约五分钟：启动应用、进入火车、选一个站点、确认票价出现。它是纯文本，任何人都能读，在合并请求里像其他代码一样被评审。&lt;/p>
+&lt;p>真正让这套方案立住的是六个特性：&lt;/p>
+&lt;ul>
+&lt;li>内置等待：每一步之前等界面稳定，大部分不稳定问题就此消失&lt;/li>
+&lt;li>黑盒驱动：直接操作已安装的应用，因此能跳进第三方支付应用或系统弹窗&lt;/li>
+&lt;li>稳定选择器：用语义 ID 定位，而不是屏幕文字或坐标&lt;/li>
+&lt;li>一套流程两端跑：同一份 YAML 在 Android 模拟器、iOS 模拟器和真机上执行&lt;/li>
+&lt;li>边看边写：可视化工具与 MCP 接口让开发者（和编码代理）能看着实时屏幕写流程&lt;/li>
+&lt;li>可复用子流程：登录、引导、导航只写一次，全业务线共享&lt;/li>
+&lt;/ul>
+&lt;h2 id="二两台机器当一个池子">二、两台机器当一个池子
+&lt;/h2>&lt;p>这套夜间回归系统是一间自建设备实验室：两台 Mac mini 跑着 18 个 Android 模拟器和 2 个 iOS 模拟器，另加一台真机专门处理支付。它从五个仓库里拉取超过 300 条流程、分成 15 个套件。&lt;/p>
+&lt;p>云设备农场被评估过，但两个理由让团队选择自建：按运行次数增长的成本，以及租不到一台插着绑定真实银行账户 SIM 卡的手机——而本地支付流程必须要它。成本结构因此变成一次性硬件投入，加上自托管 runner 的电费与维护，CI 执行本身几乎不额外花钱。&lt;/p>
+&lt;p>一次运行的流水线是固定的：&lt;/p>
+&lt;ul>
+&lt;li>取最新构建&lt;/li>
+&lt;li>把流程切片分散到 18 个模拟器上并行执行&lt;/li>
+&lt;li>相机相关流程交给专用模拟器，支付相关流程交给那台真机&lt;/li>
+&lt;li>每条流程都从干净的应用状态开始，失败时留下截图与日志&lt;/li>
+&lt;li>结果以 HTML 报告的形式发到工作群&lt;/li>
+&lt;/ul>
+&lt;p>全量套件不会在每个 PR 上跑，那会把实验室整天占满。它只在三个点触发：&lt;/p>
+&lt;ul>
+&lt;li>每个 PR 上做一次轻量检查：新 UI 必须有对应流程，新加的语义 ID 必须真的被某条流程用到，且变更屏幕上至少 80% 的 ID 被覆盖，否则阻断合并&lt;/li>
+&lt;li>每晚跑一次全量回归&lt;/li>
+&lt;li>大版本前的全员手测之前先跑全量，让团队一开始就知道老功能里哪些已经坏了，把人力留给新功能与边界情况&lt;/li>
+&lt;/ul>
+&lt;p>有个工程细节很能说明「自建」的真实代价：最初两台机器通过 Wi-Fi 相连，每条发往远端模拟器的命令、每张截图、每次安装包传输都要过网络，600–700 毫秒的往返让一个本该很快的步骤变成肉眼可见的卡顿。把两台机器改接有线之后，这个数字降到约 1 毫秒，远端模拟器用起来和本地几乎没有区别，扩容也从「改 runner」变成「再加一台机器」。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig1_hu_c2780f94e3ec2bbb.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig1_hu_542c4bff94a2de63.webp 480w, https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig1_hu_c2780f94e3ec2bbb.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>一个共享模拟器池：取构建、分片并行、专用设备承接特殊流程、失败留证、早间汇总报告&lt;/p>
+&lt;h2 id="三支付upi-与相机这三块硬骨头">三、支付、UPI 与相机这三块硬骨头
+&lt;/h2>&lt;p>绝大多数旅程的终点是支付。停在「支付」按钮上的测试，其实什么也没测到——它没验证扣款、没验证结果页，也没验证失败路径。&lt;/p>
+&lt;p>团队的做法是把应用构建成测试模式：几家支付网关与支付 SDK 被替换成一个只有「成功」和「失败」两个按钮的模拟网关。共享子流程会先确认屏幕上出现了「模拟已启用」标记，才允许继续支付，保证任何流程都不可能碰到真实网关。于是每条业务线的旅程都能端到端跑完成功与失败两种结果。&lt;/p>
+&lt;p>本地统一支付接口（UPI）更麻烦：它要求 SIM 绑定和 PIN 键盘，必须有真实 SIM 卡的真实手机。这类流程固定落在实验室那台专用真机上；扫码支付则由系统生成二维码，预先放进手机相册，让流程从相册取图完成扫描。&lt;/p>
+&lt;p>机场权益类流程从扫描登机牌开始。系统把生成的登机牌二维码转成一段循环视频，用它作为某个模拟器的「后置摄像头」启动，扫描器像平时一样读取画面，19 条机场流程（扫描、校验、核销）就此无人值守地跑完；上传路径则是把登机牌图片或 PDF 推进设备相册。&lt;/p>
+&lt;p>这三块没有捷径，共同思路是&lt;strong>把不可控的外部依赖改造成可控、可断言、且不会误触真实世界的替身&lt;/strong>。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig2_hu_6687853a2d7506c5.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig2_hu_ac34922e738d4fa9.webp 480w, https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig2_hu_6687853a2d7506c5.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>模拟网关、专用真机与「视频摄像头」分别解决支付结果、SIM 绑定与扫码输入三个问题&lt;/p>
+&lt;h2 id="四早上的报告以及从规格就开始的测试">四、早上的报告，以及从规格就开始的测试
+&lt;/h2>&lt;p>夜间运行从零点开始，早上工作群里已经有一份报告：每条失败都带着逐步截图和一段自动生成的可能原因说明，各业务线的通过率直接 @ 到责任人。真缺陷当天修掉或建单，过时的流程当天更新，不会攒成债。&lt;/p>
+&lt;p>更关键的是流程从哪儿来。团队采用规格驱动开发：需求与低层设计在写代码之前就定稿，而端到端流程现在是这个流程的一部分：&lt;/p>
+&lt;ul>
+&lt;li>先规划旅程：从规格里写出一份清单，列明每个屏幕、每条用户旅程、以及每个元素需要的语义 ID——此时 UI 代码还不存在&lt;/li>
+&lt;li>带着 ID 实现：每个可点击、可校验的组件都拿到规划好的 ID&lt;/li>
+&lt;li>生成流程：把旅程写成 YAML，模拟真实使用顺序，先浏览、改选项、再完成任务&lt;/li>
+&lt;li>在设备上跑到通过：每条流程都要在实时设备上跑绿才算完成&lt;/li>
+&lt;/ul>
+&lt;p>这些步骤被做成编码代理的技能，开发者可以从一份批准的设计，一次坐下来就把端到端测试跑到通过，代理通过工具接口查看实时应用来写流程。于是「完成」的定义也变了：不是在开发自己手机上能跑，是它的旅程在设备上通过。&lt;/p>
+&lt;h2 id="五它真的能抓到-bug-吗植入一个试试">五、它真的能抓到 bug 吗：植入一个试试
+&lt;/h2>&lt;p>连续好几周没有报出任何回归，团队反而警觉起来：这到底说明应用稳定，还是说明断言太弱？&lt;/p>
+&lt;p>于是有人在一个分支上，把卡片首页快捷操作里的一个分期入口删掉，跑了一遍 Cards 套件。结果：50 条流程中 9 条失败，全部指向同一个缺失的语义 ID；另外 41 条不经过这个入口的流程保持全绿。失败报告还列出了当时屏幕上实际剩下的元素，不用复现就能定位原因。&lt;/p>
+&lt;p>这是一个植入缺陷，不是证明，团队正在跨业务线补更多。但它至少回答了那个问题：断言确实在看东西。&lt;/p>
+&lt;h2 id="六几百条绿灯不等于覆盖了多少">六、几百条绿灯，不等于覆盖了多少
+&lt;/h2>&lt;p>语义 ID 覆盖率只能说明「这个屏幕有测试」，说明不了「测了屏幕上多少东西」。于是团队又做了一层度量，问一个更难的问题：在某个业务线里用户能做的一切动作中，有多少是我们的流程&lt;strong>可证明地&lt;/strong>检查过的？&lt;/p>
+&lt;p>这件工具不运行应用，而是用 Dart 分析器静态读代码，把每个屏幕、每种状态（加载中、空、错误、已加载）、每个动作（按钮、返回、排序、筛选、开关）都映射出来，且每个动作只计一次。然后把每条流程在这张「纸面地图」上重放，给每个动作三种判定：确定覆盖、可能覆盖、未覆盖。同一份代码在任何机器上得到同一个数字，因此可以在 CI 里追踪每个 PR 带来的增量。&lt;/p>
+&lt;p>截至十月中的基线数字相当清醒：&lt;/p>
+&lt;ul>
+&lt;li>商城流程确定覆盖了 commerce 544 个动作中的 24.6%，下单后旅程覆盖 34%&lt;/li>
+&lt;li>机票、火车、推荐三条业务线各自都低于 15%，火车低于 2%&lt;/li>
+&lt;li>换句话说，几百条流程每晚全绿，应用里大部分行为仍未被证明&lt;/li>
+&lt;/ul>
+&lt;p>最有价值的反而是「确定」与「可能」之间的落差：机票业务确定覆盖只有 7%，可能覆盖却高达 54%。流程其实已经走过那些屏幕，只是按位置或文字点击、或者跳过了一条断言，所以没有任何证据能证明发生了什么。补一个语义 ID 或加一条 &lt;code>assertVisible&lt;/code>，就能把这段落差闭合，完全不必新写测试。&lt;/p>
+&lt;p>「未覆盖」清单则直接指出了真正的空洞：错误态、返回按钮、筛选与排序、以及取消这类下单后旅程。现在每个屏幕都有一张「还差什么」的列表。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig3_hu_b7a571aae2ce7680.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig3_hu_aa972fd9d0b2877d.webp 480w, https://chengxiaqiucao.github.io/post/160-nightly-e2e-device-lab/06-fig3_hu_b7a571aae2ce7680.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+&lt;/p>
+&lt;p>把静态分析得到的动作地图与流程重放结果对照，动作被分为确定覆盖、可能覆盖、未覆盖三档&lt;/p>
+&lt;h2 id="七代价与节奏">七、代价与节奏
+&lt;/h2>&lt;p>从七月的一条火车流程，到十月每晚 300 多条，大约三个月，且是与正常产品工作并行完成的。核心是四名工程师搭起 runner、支付替身和 PR 检查；约 25 名开发者分头写各自业务线的流程；第二台 Mac mini 在十月加入。&lt;/p>
+&lt;p>维持健康状态的成本是每周一小时的自动化同步会，加上各团队按早报修自己的失败，全队合计大约每周两小时。&lt;/p>
+&lt;p>这套东西改变了日常：开发者只手测新东西，所有已上线的功能——包括支付、UPI 与登机牌扫描——每晚被自动重测；全员手测开始前老流程已经查过；新屏幕没有测试就不合并。&lt;/p>
+&lt;h2 id="八结语">八、结语
+&lt;/h2>&lt;p>没有专职 QA 团队，并不意味着质量没人负责，而是责任被分散到了每个做功能的人身上。难点不在于「该不该让开发者测」，而在于给他们一条成本足够低、反馈足够可信的路径：写一条流程要几分钟、跑一次全量在一夜之间、早上能拿到可行动的失败证据、还得有人诚实地量出「这些绿灯到底证明了多少」。&lt;/p>
+&lt;p>最后那一层度量尤其值得留住。能每晚跑完 300 条流程是工程能力；敢把确定覆盖率只有 24.6%、火车低于 2% 摆出来，才是让这套系统继续变好的前提。&lt;/p></description></item></channel></rss>
