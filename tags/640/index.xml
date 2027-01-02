@@ -1,0 +1,990 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>640 on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/640/</link><description>Recent content in 640 on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Fri, 01 Jan 2027 02:17:24 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/640/index.xml" rel="self" type="application/rss+xml"/><item><title>AI 时代测试人员应该改变和坚守的</title><link>https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/</link><pubDate>Fri, 01 Jan 2027 02:17:24 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/cover.webp" alt="Featured image of post AI 时代测试人员应该改变和坚守的" />&lt;p>一位测试工程师把自建的探索测试原型用在一款购物车应用上：&lt;code>Selenium&lt;/code> 驱动浏览器，&lt;code>planner&lt;/code> 根据页面观察挑出下一步动作，测试者负责定章程、定预期、留证据。&lt;/p>
+&lt;p>可以交给 Agent 的是“下一步做什么”；不该交出去的是&lt;strong>什么算对&lt;/strong>和&lt;strong>凭什么相信&lt;/strong>。&lt;/p>
+&lt;p>过去把从手工测试转向自动化测试当成一种升迁，用这套说法给测试、岗位乃至整条职业路径分类。如今这种分法已经失去意义。&lt;/p>
+&lt;p>一场探索测试会话里，测试者决定查哪个风险，Agent 选择下一个动作，&lt;code>Selenium&lt;/code> 负责执行。这个过程算手工还是自动化？&lt;/p>
+&lt;p>而且更值得问的是这轮会话做了什么，以及它是否改变了对这次发布的判断。&lt;/p>
+&lt;p>测试者给 Agent 的自由越多，越要在任务、环境和最终要交出的证据上抓得更牢。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-1_hu_353341850fdfd21c.webp"
+width="1024"
+height="683"
+srcset="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-1_hu_dd24547bdbef750d.webp 480w, https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-1_hu_353341850fdfd21c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+图 1｜放下与学会的三组对照：步骤与章程、代码与规格、摘要与证据&lt;/p>
+&lt;h2 id="从给出步骤改为设计章程与-harness">从给出步骤，改为设计章程与 harness
+&lt;/h2>&lt;h3 id="任务要能在一次会话里做完">任务要能在一次会话里做完
+&lt;/h3>&lt;p>章程由测试者掌握。Agent 可以变换动作、沿着某个疑点追下去、提出新的调查方向，但哪个问题值得花掉这一场会话，仍由测试者决定。&lt;/p>
+&lt;p>下面是这套 &lt;code>harness&lt;/code> 里购物车章程的节选。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">mission&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Explore the shopping cart for state, calculation, and persistence problems.&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">forbidden_actions&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="l">submitting the checkout form&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="l">opening external websites&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">max_actions&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">25&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>完整章程会列出几个关注区域：数量变化、折扣、配送方式选择和刷新。广撒网时这样写够用。要查一次具体的发布风险，就给 Agent 一个关键任务。&lt;/p>
+&lt;blockquote>
+&lt;p>刷新页面之后，购物车里已选的配送方式还在吗？&lt;/p>&lt;/blockquote>
+&lt;p>初始状态也要给定：购物车里先放一件商品，配送方式先选好。否则 Agent 可能把大半场会话花在找商品、加进购物车、弄懂怎么选配送方式上。这条路径有时也值得查，但这一场要花在刷新之后。&lt;/p>
+&lt;p>测试永远做不完，一场会话却必需结束。Agent 复现了配送方式丢失，或者从同一个初始状态连续尝试三次刷新之后，这一场就可以停。它始终没能选上配送方式时，这个问题仍然悬着。&lt;/p>
+&lt;h3 id="harness-决定-agent-能看见什么能做什么">harness 决定 Agent 能看见什么、能做什么
+&lt;/h3>&lt;p>在这套原型里，&lt;code>Selenium&lt;/code> 驱动浏览器。&lt;code>planner&lt;/code> 拿到页面的结构化观察，提出一个动作。&lt;/p>
+&lt;p>接下来 &lt;code>harness&lt;/code> 执行这个动作，然后从新观察页面。下面是一段精简过的运行循环。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;span class="lnt">5
+&lt;/span>&lt;span class="lnt">6
+&lt;/span>&lt;span class="lnt">7
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="k">for&lt;/span> &lt;span class="n">_&lt;/span> &lt;span class="ow">in&lt;/span> &lt;span class="nb">range&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">max_actions&lt;/span>&lt;span class="p">):&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">observation&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">browser&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">observe&lt;/span>&lt;span class="p">()&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">decision&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">planner&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">decide&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">charter&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">observation&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">history&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">BASE_URL&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="c1"># The runner records the observation and decision here.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">if&lt;/span> &lt;span class="n">decision&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">action&lt;/span> &lt;span class="o">==&lt;/span> &lt;span class="s2">&amp;#34;finish&amp;#34;&lt;/span>&lt;span class="p">:&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="k">break&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">execution_error&lt;/span> &lt;span class="o">=&lt;/span> &lt;span class="n">browser&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">execute&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">decision&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">BASE_URL&lt;/span>&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>要决定的事有三件：Agent 能看到什么、它能请求哪些动作、动作失败时记下什么。动作额度由 &lt;code>runner&lt;/code> 强制执行，&lt;code>planner&lt;/code> 也可以提前收尾。这些决定取决于先考滤清楚要回答的问题。&lt;/p>
+&lt;p>&lt;code>Selenium&lt;/code> 能告诉测试者，刷新之后购物车用户看到的是哪种配送方式。要查一次支付重试是不是生成了两笔订单，就得有办法查看订单记录。还要确认有没有重复扣款，就需要来自支付系统或其模拟器的证据。&lt;/p>
+&lt;h3 id="把限制写进章程由-harness-强制执行">把限制写进章程，由 harness 强制执行
+&lt;/h3>&lt;p>&lt;strong>写进章程的禁令，要由 harness 在执行前拦住才算数。&lt;/strong>&lt;/p>
+&lt;p>购物车章程要求 Agent 不提交结账、不打开外部网站。这些指令要写明白。还要能回答一个假设：Agent 真的尝试了被禁止的动作，会发生什么。&lt;/p>
+&lt;p>绝不能让 Agent 对真实银行卡扣款时，就应关掉线上支付集成，或者把支付路由到模拟器。它必须待在测试环境里时，就用防火墙或出网白名单来约束。提交结账不在章程许可之内时，就让浏览器执行器在 &lt;code>Selenium&lt;/code> 动手之前拒绝这个动作。&lt;/p>
+&lt;p>正式开始前，故意请求一次被禁止的动作，验证这道控制确实生效。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-2_hu_b3ebef7607724e83.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-2_hu_7a34647127bfef4.webp 480w, https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-2_hu_b3ebef7607724e83.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 2｜charter 先圈定边界与停止条件，harness 让 agent 观察、决策、执行并留下历史&lt;/p>
+&lt;h2 id="给-agent-一个独立的确认来源">给 Agent 一个独立的确认来源
+&lt;/h2>&lt;p>Agent 能挑输入、驱动应用、根据刚看到的结果设计下一步。它从哪里知道什么才算对？&lt;/p>
+&lt;p>一个例子：高级会员有一笔 $60 的订单。规格承诺每笔有效订单减 10%，代码却只在商品小计达到 $100 时才打折。&lt;/p>
+&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>运行&lt;/th>
+&lt;th>Agent 依据的规则&lt;/th>
+&lt;th>预期实付&lt;/th>
+&lt;th>实际扣款&lt;/th>
+&lt;th>报告结果&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>先看代码&lt;/td>
+&lt;td>折扣从 $100 起生效&lt;/td>
+&lt;td>$60&lt;/td>
+&lt;td>$60&lt;/td>
+&lt;td>通过&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>先看规格&lt;/td>
+&lt;td>每笔有效的高级会员订单减 10%&lt;/td>
+&lt;td>$54&lt;/td>
+&lt;td>$60&lt;/td>
+&lt;td>失败：多收了 $6&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>这类结果值得专门做一次实验：同一个模型，两次全新会话，测试预算相同。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>一次让它从实现代码推导预期；&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>另一次让它在看到代码之前先按规格写下预期。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>然后先读断言，再数失败条数。写得再工整的断言，也可能把错误的规则编了进去。&lt;/p>
+&lt;p>测试者仍希望 Agent 去读代码。看到 $100 这个比较，它才有理由去试 $99.99；而规格告诉它用户该付多少钱。规格有歧义时，希望 Agent 把这个问题摆出来，交给团队定。&lt;/p>
+&lt;p>&lt;strong>可以外包的是测试构造，不是确认。&lt;/strong>&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-3_hu_9f45f02406feb510.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-3_hu_e757cc3eff41481a.webp 480w, https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-3_hu_9f45f02406feb510.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 3｜同一笔 60 美元订单，按规格应付 54，按代码却算成 60&lt;/p>
+&lt;h2 id="留下能核查的证据不只一份摘要">留下能核查的证据，不只一份摘要
+&lt;/h2>&lt;p>Agent 报告说，改动购物车数量导致了意料之外的运费。这时要看的，是它究竟改了什么：改数量时配送方式有没有保持不变，把数量改回原值后运费有没有恢复。&lt;/p>
+&lt;p>&lt;strong>复现一笔运费只是一条证据；查清它的成因，靠的是另一个测试。&lt;/strong>&lt;/p>
+&lt;p>这套 &lt;code>harness&lt;/code> 在每一步记下浏览器观察和 &lt;code>planner&lt;/code> 的决定，以及执行错误。&lt;code>reporter&lt;/code> 把这份原始历史与 Markdown、HTML 报告存在一起。&lt;/p>
+&lt;div class="highlight">&lt;div class="chroma">
+&lt;table class="lntable">&lt;tr>&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code>&lt;span class="lnt">1
+&lt;/span>&lt;span class="lnt">2
+&lt;/span>&lt;span class="lnt">3
+&lt;/span>&lt;span class="lnt">4
+&lt;/span>&lt;/code>&lt;/pre>&lt;/td>
+&lt;td class="lntd">
+&lt;pre tabindex="0" class="chroma">&lt;code class="language-python" data-lang="python">&lt;span class="line">&lt;span class="cl">&lt;span class="n">raw_data_path&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">write_text&lt;/span>&lt;span class="p">(&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">json&lt;/span>&lt;span class="o">.&lt;/span>&lt;span class="n">dumps&lt;/span>&lt;span class="p">(&lt;/span>&lt;span class="n">history&lt;/span>&lt;span class="p">,&lt;/span> &lt;span class="n">indent&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="mi">2&lt;/span>&lt;span class="p">),&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="n">encoding&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="s2">&amp;#34;utf-8&amp;#34;&lt;/span>&lt;span class="p">,&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="p">)&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/td>&lt;/tr>&lt;/table>
+&lt;/div>
+&lt;/div>&lt;p>HTML 报告把每条发现链接到支撑它的步骤，也把需要人工复核的条目单独列出，包括已经复现、原因仍属推断的行为。顺着链接读回原始记录，测试者就能判断换成自己会不会下同样的结论。&lt;/p>
+&lt;p>这可以看作对信任与信心的工程化。验证 &lt;code>harness&lt;/code> 能造出预期的条件、守住边界、记下发生的事情，是在建立对工具的信任；看这一场运行实际回答了多少章程里的问题，是在对某个结论建立信心。&lt;/p>
+&lt;p>有时保留一条生成的测试，是因为它能可靠地重放某次失败。章程、初始状态、预期行为、被测构建，以及判断背后的那些观察，也要一并留着。下一次运行的路径可能不同，而我们仍然希望将两次运行能放在一起比较。&lt;/p>
+&lt;h2 id="测试者要补的能力">测试者要补的能力
+&lt;/h2>&lt;p>从一款应用、一份章程起步：就用购物车，问已选的配送方式在刷新之后还在不在。围绕这个问题，有六项能力需要补上。&lt;/p>
+&lt;h3 id="1-用一门语言写出可运行的检查">1. 用一门语言写出可运行的检查
+&lt;/h3>&lt;p>会用一门语言写检查，&lt;code>Python&lt;/code> 配这套原型，或者团队已经在用的语言都行。写一条检查，读任务前后被选中的配送方式，并在浏览器返回意料之外的状态时把它调试出来。&lt;/p>
+&lt;h3 id="2-搭一套小的测试装置">2. 搭一套小的测试装置
+&lt;/h3>&lt;p>用 &lt;code>Selenium&lt;/code> 或团队现有的浏览器工具，把购物车稳定地放到指定状态；把 Agent 需要的动作暴露出来，再决定每个动作之后它能观察到什么。浏览器只能回答一部分问题时，补上 API 响应、日志或后端记录。&lt;/p>
+&lt;h3 id="3-写章程做测试设计">3. 写章程、做测试设计
+&lt;/h3>&lt;p>给一场会话一个任务、一个初始状态、一个停止条件。挑一个值得改的变量，比如购物车数量，再决定哪些条件保持不动，结果才解释得清。&lt;/p>
+&lt;h3 id="4-设计提示与上下文">4. 设计提示与上下文
+&lt;/h3>&lt;p>交给 &lt;code>planner&lt;/code> 的内容包括章程、已批准的产品规则、当前观察，以及足以选出单个结构化动作的历史。两次运行之间只改一处上下文，再看 Agent 的选择怎么变。&lt;/p>
+&lt;h3 id="5-写确定性的断言与对照控制">5. 写确定性的断言与对照控制
+&lt;/h3>&lt;p>把已批准的运费规则写成断言；故意重置已选配送方式时，确认这条断言会失败。再单独验证执行器或环境控制：请求一个 Agent 被禁止的动作。&lt;/p>
+&lt;h3 id="6-审阅证据评估-agent">6. 审阅证据、评估 Agent
+&lt;/h3>&lt;p>同一份章程跑几遍，看 Agent 有没有到达预期状态、它的发现有没有引用支撑性的观察，以及换一位测试者能否只看轨迹就复现出一条报告过的失败。&lt;/p>
+&lt;p>这里第一条的配送方式检查，建议测试者自己写。之后让 Agent 自己选怎么走到这条检查需要的状态。它老是走不到，手里才有具体的东西可查：Agent 能不能看到已选中的配送方式？能不能判断页面刷新结束？交给它的任务用现有工具是否做得完？&lt;/p>
+&lt;p>这些正是测试者该练熟的部分。仍然要知道怎么写一条检查，也要知道哪个问题值得配一条检查，以及在对人说“我可以放心发布”之前，需要看到什么。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-4_hu_a2704bc352d6025d.webp"
+width="1024"
+height="436"
+srcset="https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-4_hu_dba4137bab1dfc7f.webp 480w, https://chengxiaqiucao.github.io/post/209-w05-testers-learn-unlearn-ai-age/06-mmbiz-4_hu_a2704bc352d6025d.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="234"
+data-flex-basis="563px"
+>
+&lt;/p></description></item><item><title>AI 时代做测试，哪些归 AI，哪些留给人</title><link>https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/</link><pubDate>Thu, 31 Dec 2026 15:03:58 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/cover.webp" alt="Featured image of post AI 时代做测试，哪些归 AI，哪些留给人" />&lt;p>AI 辅助测试的边界可以先划清。一般而言，起草、重复执行和整理可以交给 AI，测什么、什么算正确、采信什么证据、是否发布则由人负责。&lt;/p>
+&lt;p>本文依据质量工程社区的公开实践、工具评测与受控实验记录，按能力、错法、评审与评估的顺序梳理。&lt;/p>
+&lt;p>AI 辅助测试（&lt;code>AI-assisted testing&lt;/code>）是一种分工安排，不是一类工具的统称。&lt;/p>
+&lt;blockquote>
+&lt;p>AI 起草或加速一部分测试与质量工程工作，由人决定哪些结果值得信任。&lt;/p>&lt;/blockquote>
+&lt;p>用错了，代价会落在产出上。比如跑过但什么都没能证明的测试脚本、修错对象的自愈、看起来很漂亮但意义不大的覆盖率数字。评估这类工作应看 &lt;code>flake rate&lt;/code> 与 &lt;code>lead-time-to-fix&lt;/code>，不要看覆盖率百分比。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-1_hu_fcd158aff20d1add.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-1_hu_7c82ba70e67d60be.webp 480w, https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-1_hu_fcd158aff20d1add.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 1｜AI 留在起草与加速位，测什么、信什么、发不发由人拍板&lt;/p>
+&lt;h2 id="ai-能接手的工作">AI 能接手的工作
+&lt;/h2>&lt;p>AI 在测试生命周期里能接手的任务不少，共同点是每一项都产出可被人评审的材料：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**生成测试想法与用例：**从用户故事或需求出发，列出正常路径、空输入、边界值、并发用户与权限边界。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**准备测试数据：**生成畸形邮箱、含 emoji 的用户名、边界长度的字符串、看似合理却无效的支付参考号。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**编写自动化样板代码：**例如 &lt;code>page objects&lt;/code> 与 &lt;code>setup&lt;/code> 代码。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**解释失败并推测原因：**用直白语言说明一条失败的测试，并指出可能的原因。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**汇总大量材料：**把日志、测试结果与会话记录压缩成摘要。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**建议探索方向：**起草探索测试章程（&lt;code>charter&lt;/code>）、列出值得探测的风险区域、提示久未使用的启发式方法。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**自愈定位符：**UI 变化时寻找相似元素并更新定位符。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>这些产出都应该由人评审。没有一项是 AI 自身就能决定是否已满足要求。&lt;/p>
+&lt;h2 id="起草数据与失败解释">起草、数据与失败解释
+&lt;/h2>&lt;p>把用户故事交给模型要测试想法，通常能得到一份又快又宽的候选清单：正常路径、空输入、边界值、并发用户、权限边界。但多数候选很空泛，少有能补上自己没想到的角度。&lt;/p>
+&lt;p>可用的做法是把输出当第一稿：筛选、合并自己的判断、删掉套话，再补上模型没有的上下文，例如用户、行业法规和历史故障。&lt;/p>
+&lt;p>IBM 的 QA 团队也证实了这类变化发生：工程师从写测试转为审阅与打磨 AI 生成的测试。&lt;/p>
+&lt;p>生成测试数据时，要主动要求难缠的输入。&lt;/p>
+&lt;p>一个具体例子：&lt;/p>
+&lt;p>请模型加入带撇号的姓名、emoji 用户名、最大长度邮箱、数量为零的订单，并标注哪些记录应失败、原因是什么。这样一堆数据就变成了可核对的测试预期。&lt;/p>
+&lt;p>但不要把真实个人信息交给通用模型，使用合成数据，让真实数据完全不进提示词。这是底线。&lt;/p>
+&lt;p>低风险、高频的用法集中在帮助理解素材上。比如把一段复杂测试贴给模型，问它实际断言了什么；再问一条 &lt;code>flaky&lt;/code> 测试为什么周二失败、周三不失败；或者让它把一长串 CI 日志总结到 400 字以内。&lt;/p>
+&lt;p>一位质量负责人明确表示，这类工具不替代批判性思考与认真测试，只做辅助，帮助测试者在每次测试结束时总结发现。&lt;/p>
+&lt;p>探索测试可以用 AI 辅助起草探索章程、从功能描述里列出风险区域、提示久未使用的启发式方法。它的价值在广度，不在深度：哪些章程对这个版本重要由人决定，探索本身也由人执行。&lt;/p>
+&lt;blockquote>
+&lt;p>“AI 不如你作为探索测试者那样强，但你加上 AI，比单独的你更强。”&lt;/p>&lt;/blockquote>
+&lt;h2 id="ai-的典型错法">AI 的典型错法
+&lt;/h2>&lt;p>知道工具会在哪出错，比看功能列表更有用。&lt;/p>
+&lt;h3 id="自信地说错">自信地说错
+&lt;/h3>&lt;p>模型会用十足的把握讲出对你系统的描述，哪怕内容是错的。它没见过你的预发布环境、数据模型或第三方集成，仍能把它们讲得很流畅。&lt;/p>
+&lt;p>&lt;strong>自信表达只是文字属性，不是产品的证据。&lt;/strong>&lt;/p>
+&lt;p>一线从业者提到的风险很一致：AI 会误解需求、编造细节、给出自信但错误的答案。输出始终是草稿，直到有人提出质疑。&lt;/p>
+&lt;h3 id="通过了却没测到东西">通过了却没测到东西
+&lt;/h3>&lt;p>AI 模型会打开页面、点击按钮，然后断言没有抛出异常。测试确实通过了，但没有证明任何东西。&lt;/p>
+&lt;p>一份厂商评测的结论是：LLM 生成的测试脚本能编译、运行、通过，却不验证任何有用的内容。这是一个只有人工评审流程才能抓住的&lt;strong>自信陷阱&lt;/strong>。&lt;/p>
+&lt;p>具体例子是登录测试只断言 URL 包含 &lt;code>dashboard&lt;/code>。如果登录静默失败、页面默认跳转，这条测试照样通过。&lt;/p>
+&lt;p>但评审带上“如果它坏了，这条测试能抓住吗？”的疑问，几秒就能发现。&lt;/p>
+&lt;p>测试自动化的目标是准确抓住真正发生的失败，而不是拥有一堆总能通过的测试。&lt;/p>
+&lt;h3 id="编造定位符与泛泛的覆盖">编造定位符与泛泛的覆盖
+&lt;/h3>&lt;p>提示词写得模糊，模型会写出不存在的页面元素选择器、按命名习惯猜的 ID，以及反映通用应用而非你的应用的流程。&lt;/p>
+&lt;p>用一位记录过测试数据工作流的从业者的描述：把真实代码库交给代理后，得到的测试定位符靠猜，&lt;code>setup&lt;/code> 步骤忽略了应用实际如何进入目标状态。AI 会编造不存在的 API 方法。所以运行代码是不可省略的一步。&lt;/p>
+&lt;p>泛化的提示词带来泛化的覆盖：测试很多，洞察很少。可行的补救方法是给足上下文。&lt;/p>
+&lt;p>一个简单框架是 &lt;code>CREQ&lt;/code>：先给上下文（Context）、需求（Requirements）和例子（Examples），再在动手前邀请模型提问，包括它没理解的地方。&lt;/p>
+&lt;p>这一步能把 AI 的知识空白暴露出来，由人来补，而不是由它自行猜测。&lt;/p>
+&lt;h3 id="自愈可能修到错误元素">自愈可能修到错误元素
+&lt;/h3>&lt;p>自愈（&lt;code>self-healing&lt;/code>）的常见流程是：定位符失配，可能是类名改了或按钮移了位。工具寻找相似元素，替换定位符，重跑测试。测试重新通过，而不需要人介入。&lt;/p>
+&lt;p>风险在于&lt;strong>相似不等于同一个元素&lt;/strong>。两个按钮文字相近，或页面别处有相似控件时，工具可能修到错误元素上。一但自愈修到错误元素，测试仍会运行、点击并显示通过，但它并没有检查原本要检查的行为。&lt;/p>
+&lt;p>一项控制 UI 变化的基准测试发现：在受测条件下，无监督自愈大约每四次有一次落到错误元素。比例随环境变化，但误修并不是罕见的边缘情况，需要足够重视。&lt;/p>
+&lt;p>自愈处理应限定在外观改动造成的定位符漂移，而不该处理行为变化。行为变化导致的失败，往往是在报告真实缺陷。&lt;/p>
+&lt;h2 id="自愈的实用规则">自愈的实用规则
+&lt;/h2>&lt;p>把每次自愈当作一项待评审的代码改动，记录原定位符、替换值、原因和批准人。&lt;/p>
+&lt;p>&lt;strong>绝不让自愈碰断言。&lt;/strong> 自愈只能改变测试如何找到元素，不能改变测试期待什么。&lt;/p>
+&lt;p>&lt;strong>让自愈可见。&lt;/strong> 被修过的运行要能和干净通过区分开。&lt;/p>
+&lt;p>一个组件反复需要自愈，说明的是应用的可测性问题，不只是定位符问题。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-2_hu_a119373b0bb7e479.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-2_hu_6f9f56f03b2b79d3.webp 480w, https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-2_hu_a119373b0bb7e479.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 2｜四次自愈里约一次修到相似但错误的元素，测试还在跑却已不再验证原行为&lt;/p>
+&lt;h2 id="判断工具是否可信">判断工具是否可信
+&lt;/h2>&lt;p>厂商对 AI 测试工具的承诺，需要用评价其他承诺的同样标准去读。&lt;/p>
+&lt;p>&lt;strong>可信的信号&lt;/strong>：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>工具解释某条测试为什么失败并展示推理，而不只给通过或失败的结论。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>公开自愈日志、置信度，并提供要求人工评审的选项。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>接入现有的技术栈和证据链，不另建一套。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>失败时它会明确报错并求助，不总能找到通过的办法。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>需要警惕的信号&lt;/strong>：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>把覆盖率百分比当成头条指标。覆盖率容易被做高，测试套件可以命中高数字却测了错误的东西。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>只报“自愈成功率”而不报误修率。一条不再验证正确行为的测试，在多数厂商的算法里仍算成功。研究人员因此建议把自愈成功率理解为可修复率，不能当作测试仍验证原意图的证明。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>只在厂商演示应用上测出的数据，以及没有办法导出、评审或审计工具做过什么的方案，也要警惕。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>从买方视角出发，评估指南给出的共识是：静默修复就是静默风险。&lt;/p>
+&lt;p>信任工具摘要之前，应当能审计历史 AI 改动，并拿到可读、可导出的测试。&lt;/p>
+&lt;h2 id="工具评估的七个问题">工具评估的七个问题
+&lt;/h2>&lt;p>在相信任何演示之前，用自己的应用和自己的测试做评估。候选工具应按这些问题逐项检查：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**真实应用上的准确率：**检查它能否给出正确的定位符、数据和预期，用几条真实流程做试点。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**透明度：**检查它为何生成、自愈或分类某个结果是否可见，评审者能否检查它的决定。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**集成度：**检查它能否接入 &lt;code>CI&lt;/code> 流水线、版本控制和缺陷跟踪，而非另建一套没人看的结果。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**可携带与锁定：**检查离开时能否带走测试和数据，专有格式和仅托管运行都会提高退出成本。承诺前应估算退出成本，坚持测试资产可导出，并在最难流程上做短期试点，验证它对 &lt;code>flake rate&lt;/code> 和分诊时间的改善。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**数据与安全：**明确测试数据和代码去了哪里、记录了哪些内容、允许发送什么。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**规模化成本：**按次运行或按席位计费的模式会随套件增长发生显著变化，承诺前要建模。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**团队适配：**检查工作流是否匹配团队真实的变更评审方式，而非假设一位并不存在的评审人。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>准确率高但透明度低的工具，采购前要算上后续的验证与审计成本。&lt;/p>
+&lt;h2 id="数据权限与安全">数据、权限与安全
+&lt;/h2>&lt;p>在 AI 工具或代理接触测试之前，先做好几项清理：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>从共享内容中删除凭据、令牌和个人数据，改用合成数据、专用测试账号、最小权限与脱敏上下文，不要把生产凭据或客户记录粘贴进提示词。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>在采购前向厂商问清三件事：测试数据去哪里、留存什么用于模型训练、是否支持本地部署或自带密钥。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>使用会执行动作的代理时，在第一次运行前审查权限，不要等到第一次事故之后。把它限制在犯错仍可挽回的环境。读取公开页面与提交表单、触发支付是不同风险，先写明允许的动作。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>生成的测试本身也会泄露：内嵌凭据或真实客户邮箱的脚本属于安全问题，不是效率收益。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>IBM 对 AI 辅助 QA 的综述中，把隐私与安全暴露列为高发失败领域，与过度依赖自动化、对业务上下文理解不足并列。&lt;/p>
+&lt;h2 id="把生成评审与执行分开">把生成、评审与执行分开
+&lt;/h2>&lt;p>一个结构性习惯能挡住大部分失败模式：让三种状态彼此独立。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**生成：**AI 起草测试、想法或修复。这只是建议，没有效力。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**已评审：**人已经读过，检查过它断言什么，并同意纳入测试套件。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**已执行并有证据：**一条真实的、受版本控制的测试在真实环境运行过，留下可追溯的证据：日志、&lt;code>trace&lt;/code>、截图和缺陷链接。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>三种状态混淆，就会出现未经评审的 AI 测试在运行、自愈直接落进套件、工具“发现”缺陷却无法回溯。&lt;/p>
+&lt;p>把它们分开，让每个绿色结果背后都有人名，每个缺陷都有可审计的路径。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-3_hu_49dfe9c24a926b78.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-3_hu_be1303b3c6faf960.webp 480w, https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-3_hu_49dfe9c24a926b78.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 3｜提议、已评审、已执行三种状态分开，绿色结果背后才查得到人和证据&lt;/p>
+&lt;h2 id="不能交出去的决定">不能交出去的决定
+&lt;/h2>&lt;p>有些决定不能委托，无论模型多强。可以用 &lt;code>RECORDS&lt;/code> 归纳七项留在人这里的判断：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**风险（Risk）：**权衡可能性与影响，包括 AI 自己引入的风险。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**证据（Evidence）：**决定什么证据足以信任一个结果，一个通过究竟证明了什么。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**覆盖（Coverage）：**选择测试精力投向哪里，并能解释刻意没测什么。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**判据（Oracles）：**决定什么算正确。生成的断言替代不了这个判断。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**发布（Release）：**由人签字。流水线全绿是证据，不是决定。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**缺陷（Defects）：**判断报告的问题对真实用户是否重要、是否阻止发布。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**范围（Scope）：**基于风险决定这一版值得测什么。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>可以这样概括这条分界线：“AI 能解决问题。但人需要发现问题、定义问题，并决定这些问题是否值得解决。”&lt;/p>
+&lt;p>背负责任才是专业工作，而不只是打字任务。&lt;/p>
+&lt;h2 id="工具在变问题没变">工具在变，问题没变
+&lt;/h2>&lt;p>AI 已经出现在测试生命周期的多个位置：测试设计、测试自动化、无障碍等专项测试、探索、报告与分析。有的环节是人主控、AI 辅助，有的无人值守，更多工具处于中间，每次发布都会在那条线上移动。&lt;/p>
+&lt;p>而不管工具怎么变，下面四个问题始终在场：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>谁决定了测什么、为什么测？&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>这条检查实际判断什么，这个判断可重复吗？&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>在任何人依赖 AI 产出之前，谁评审过它？&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>留下了什么证据供别人检查？&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>速度救不了测试的不足。用速度批量生成测试，只是让测试更多、维护更多，但盲点照旧。&lt;/p>
+&lt;p>“仅仅因为自动化，不代表它变好了，它只是跑得更快。但坏的测试用例还是坏的测试用例。”&lt;/p>
+&lt;p>随着更多测试由 AI 生成，技能从产出测试转向判断测试：看出一条生成的测试漏检了什么，知道自动化在实践中如何失效，决定什么内容该放在测试金字塔的哪一层。&lt;/p>
+&lt;p>更新的方向是不按固定脚本执行的 AI。工具更加动态，而上面的问题却更重要：一条自行决定路径的检查，谁来判断它的发现意味着什么？&lt;/p>
+&lt;h2 id="实施的轻量流程">实施的轻量流程
+&lt;/h2>&lt;p>不必一开始就上大方案，按这个循环做：&lt;/p>
+&lt;ol>
+&lt;li>
+&lt;p>**选两三条现在最痛的流程：**维护负担重的 UI 套件、缓慢的数据准备、堆积的未分诊失败。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**先按排有评审关卡的试点：**每一个 AI 产出，无论是测试、自愈还是摘要，都经过具名的人，才会影响测试套件。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**看正确的数字：**跟踪 &lt;code>flake rate&lt;/code> 与 &lt;code>lead-time-to-fix&lt;/code>，不看覆盖率。如果 AI 确实在帮忙，不稳定结果会减少，失败会更快被定位。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**只扩展通过评审的部分：**保留 AI 起草质量好、评审成本低的场景。放弃那些产出“看似有理却胡说”的场景。&lt;/p>
+&lt;/li>
+&lt;/ol>
+&lt;p>这更像结对测试，LLM 系统做初稿，人审查并补充更多。&lt;/p>
+&lt;p>在各个环节都把 AI 输出当作草稿的团队，能拿到速度而不继承盲点。而跳过评审关卡的团队，通常会在事故里重新审视 AI 的贡献。&lt;/p>
+&lt;h2 id="小结">小结
+&lt;/h2>&lt;p>AI 辅助测试奖励的，依然还是在没有 AI 的时代需要的那些能力：判断力、好奇心、系统的风险思维和诚实的度量。&lt;/p>
+&lt;p>把 AI 放在起草与提速的位置，把评审、证据与发布留给人，速度才是可用的。否则，产出的只是被放大和加速的缺点。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-4_hu_adc637431b277262.webp"
+width="1024"
+height="436"
+srcset="https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-4_hu_621a53f01ffd0597.webp 480w, https://chengxiaqiucao.github.io/post/208-w01-ai-assisted-testing-boundaries/05-mmbiz-4_hu_adc637431b277262.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="234"
+data-flex-basis="563px"
+>
+&lt;/p></description></item><item><title>性能团队如何用 AI 实现效率提升</title><link>https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/</link><pubDate>Thu, 31 Dec 2026 02:45:43 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/cover.webp" alt="Featured image of post 性能团队如何用 AI 实现效率提升" />&lt;p>本文分享一个性能工程团队把 AI 用进日常性能工程的实践：整理移动端剖析结果、排查 JMeter 脚本失败、为司机模拟服务造数据、做看板和例行报告，还用 &lt;code>Codex&lt;/code> 开发了两个分析性能测试结果的工具。&lt;/p>
+&lt;p>一次负载测试完成不代表结束：结果要核对、要跟早前的运行对比、还要给决策者汇报。&lt;/p>
+&lt;p>准备阶段要单独预留工作量。写脚本、造数据、查环境，确认预期的流量打到了系统的目标位置。&lt;/p>
+&lt;p>团队公开的实践记录里，这些用法有一个共同点：&lt;/p>
+&lt;p>&lt;strong>AI 接手整理、起草和汇总，人则保留核对数据、验证路径、确认脚本发出预期请求。&lt;/strong>&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-1_hu_6570a5061a135835.webp"
+width="1024"
+height="682"
+srcset="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-1_hu_5eff698a39806905.webp 480w, https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-1_hu_6570a5061a135835.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="150"
+data-flex-basis="360px"
+>
+图 1｜AI 在性能工程中的十项应用：从剖析整理到原因定位&lt;/p>
+&lt;h2 id="整理移动端剖析结果">整理移动端剖析结果
+&lt;/h2>&lt;p>每月一次的移动端剖析覆盖 Android 与 iOS 两版的乘客端和司机端。每次运行产出 CPU 占用、内存消耗、网络活动，以及 UI 卡顿或卡死（用户在屏幕上能感觉到的掉帧或无响应）。&lt;/p>
+&lt;p>这些指标绑到一段熟悉的旅程上更有用。乘客端是叫车、下单，司机端是上线、接到行程通知、完成行程。&lt;/p>
+&lt;p>AI 在这块的工作包括整理结果、生成版本之间的对比，以及开发保留发布历史的看板。新结果能和早前的运行并排看，复核会省事很多。&lt;/p>
+&lt;p>报告口径上的小选择同样要紧。第二次迭代缺失时，它的值要保持不可用；关联的任务要保留原分类，不能被当成 Bug 计入；测试团队报出的发布状态，要和团队对测量结果的解读分开。&lt;/p>
+&lt;p>看板做得再漂亮，只有&lt;strong>这些细节在转换之后还立得住&lt;/strong>，它才有用。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-2_hu_6f8fb4bd4c7c451c.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-2_hu_251f8fa3cfeb4b52.webp 480w, https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-2_hu_6f8fb4bd4c7c451c.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 2｜性能工作里 AI 接手整理、诊断、造数据与汇总，最后统一落到人工核对&lt;/p>
+&lt;h2 id="用-ai-诊断测试脚本">用 AI 诊断测试脚本
+&lt;/h2>&lt;p>准备阶段的麻烦常是一连串小障碍：请求格式不对、依赖版本不兼容、请求体不符合预期的 schema。&lt;/p>
+&lt;p>团队用的 JMeter 里有 API 调用、MQTT 心跳负载，以及用 Avro 编码的 &lt;code>Kafka&lt;/code> 事件（Avro 是一种结构化事件数据的格式）。&lt;/p>
+&lt;p>把相关配置和执行日志交给 AI，它就有具体的材料可用：缩小排查范围、建议检查项、起草脚本改动。这样得到的是起点，还要拿真实失败去验证。&lt;/p>
+&lt;p>工作负载的计算也受益于同样的做法。吞吐、并发、事务时长和思考时间要能彼此对上；运行前核对这些关系，能提前暴露预期负载与脚本配置之间的不匹配。&lt;/p>
+&lt;p>&lt;strong>执行情况仍是决定性因素&lt;/strong>。脚本必须发出预期的请求或事件，打到的负载也必须被测量。&lt;/p>
+&lt;h2 id="为司机模拟服务生成贴近真实的数据">为司机模拟服务生成贴近真实的数据
+&lt;/h2>&lt;p>随机坐标容易生成，有用的行程模拟需要更多约束。&lt;/p>
+&lt;p>司机模拟的工作用 AI 辅助开发指定地理范围内的上车点与下车点数据集。要求包括上车半径、允许的行程距离区间，以及把早前的下车点复用为后续的上车点。复用让负载保持连续：司机完成一单，就在附近在次变为可用。&lt;/p>
+&lt;p>路径距离是另一重约束。地图上看起来很近的两个点，沿路网可能要走远得多。带道路距离要求的数据集，坐标生成之后还要做路径校验，只按直线距离生成的坐标，过不了道路距离这一关。&lt;/p>
+&lt;p>在这一项里，AI 有用的贡献是把一段旅程翻译成明确的生成规则和校验条件。行程合不合规则，仍由路径计算的结果来定。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-3_hu_7b37ef236019f276.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-3_hu_b97ab13ea302b16f.webp 480w, https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-3_hu_7b37ef236019f276.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 3｜上、下车点之间直线看着近，沿路距离可能远得多，坐标要按路网校验&lt;/p>
+&lt;h2 id="用看板查看司机模拟结果">用看板查看司机模拟结果
+&lt;/h2>&lt;p>司机模拟的 CSV 文件可以有大量数据，却不一定让结果容易看懂。看板开发因此盯住一次运行之后的几个问题：完成了多少行程、多少行程找不到可用司机、未完成的行程堆在哪里、结果在不同日期之间怎么变。&lt;/p>
+&lt;p>做出来的视图覆盖行程创建、完成、司机可用性、完成率和按司机的活动。计算、筛选和页面导航由 AI 参与开发。&lt;/p>
+&lt;p>对比总数时还会冒出定义上的问题。按行程计数的完成量与按司机计数的完成量，可能覆盖不同的记录或统计周期；&lt;/p>
+&lt;p>标签同名，并不足以说明两个数就该相等。口径没查清就对比，会导至结论偏差。把这个差异查清楚，本身是分析的一部分，要在任何一个数字写进标题之前做完。&lt;/p>
+&lt;h2 id="用-codex-开发-jmeter-结果分析工具">用 Codex 开发 JMeter 结果分析工具
+&lt;/h2>&lt;p>两个用 &lt;code>Codex&lt;/code> 开发的项目，把 AI 辅助分析带进了性能测试结果的复核。它们的起点是一个常见难题：测试跑完，工程师面前还摆着好几个文件要逐个看，结论才清楚。围绕这项工作做工具，分析才有可重复的结构。&lt;/p>
+&lt;p>值得做的方向之一，是把响应时间、吞吐和错误放进同一次复核。只看平均值会掩盖慢请求，分位数响应时间能补上这层信息。与此前运行做对比时，只有工作负载、环境和测量时段可比，结论才有意义。&lt;/p>
+&lt;p>另一个要发展的方向，是发现与证据之间的关联。摘要应当让人直接找到受影响的交易、测试运行和观测背后的测量值。工程师据此开始排查，审阅者也能核对解释与数据是否对得上。&lt;/p>
+&lt;p>&lt;code>Codex&lt;/code> 支持这些项目的开发，分析结果仍要拿源数据核对：缺失的测量值要看得见，计算要能复现，可能的原因在有证据之前只作为待查问题提出。&lt;/p>
+&lt;h2 id="提高例行报告的一致性">提高例行报告的一致性
+&lt;/h2>&lt;p>测试总结写完，报告工作还在继续：Jira 缺陷要按测试类别和项目归类，较早的问题要跟进，迭代简报要把报告周期内分享的结果汇总到一起。&lt;/p>
+&lt;p>AI 被用在这些信息的合并与例行报告的准备上。&lt;code>Firebase App Distribution&lt;/code> 的邮件是另一个例子：发布详情可以按应用、环境、构建号、调试状态和发布邮件的到达日期整理。&lt;/p>
+&lt;p>这类任务反复出现，一致性就尤为重要。邮件摘要和它的附件要显示同一组总数，状态颜色要保持含义，决策摘要与建议要落在各自预定的字段里。这些规则定一次，后续更新就有清楚的结构。&lt;/p>
+&lt;h2 id="沿-ci-流水线追踪测试执行">沿 CI 流水线追踪测试执行
+&lt;/h2>&lt;p>一次实际排查涉及一条驱动上传流水线：它处理的驱动数量比本地跑一轮 JMeter 更多。原因出在执行循环和流水线实际处理的输入文件集合上。&lt;/p>
+&lt;p>AI 帮忙理清了测试计划、测试数据和 &lt;code>GitLab CI&lt;/code> 配置之间的关系。这个案例说明，可重复的执行始于弄清楚一个任务到底会做什么。&lt;/p>
+&lt;p>例行报告的刷新有类似的依赖：源文件要能访问，刷新条件要明确，失败的更新要能被识别出来。加一个定时调度，本身解决不了这些要求。&lt;/p>
+&lt;h2 id="把性能发现转成工程行动与管理层决策">把性能发现转成工程行动与管理层决策
+&lt;/h2>&lt;p>详细的工程排查和发布摘要面向不同的读者。工程师需要失败行为和支持结论的日志。管理层需要了解发布受到的影响、剩余的条件和提议的行动。&lt;/p>
+&lt;p>AI 辅助起草覆盖三类材料：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**观察转缺陷描述：**观察到的现象写成缺陷描述。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**会议记录转行动项：**会议记录整理成行动项。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**测试发现转决策摘要：**测试发现压缩成简明的决策摘要。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>复核的重点是措辞有没有如实反映证据。一轮测试成功，不能被写成每条发布标准都已满足的证明。&lt;/p>
+&lt;h2 id="下结论前先核对结果数据">下结论前先核对结果数据
+&lt;/h2>&lt;p>有用的分析从核对结果文件里实际有什么开始：记录缺失、条目重复、单位不一致、统计周期错配，这些在解读开始之前就能改变结论。&lt;/p>
+&lt;p>把这类检察做成分析流程里的固定步骤，是值得的。&lt;/p>
+&lt;p>运行的上下文同样要跟着结果走：构建、环境、负载和测试时长要与结果保持关联，后面的对比才有足够信息。一次不完整的运行，要在明细视图和汇总里都能被认出来。&lt;/p>
+&lt;h2 id="找出性能变化的原因">找出性能变化的原因
+&lt;/h2>&lt;p>响应时间或错误率变了，只是排查的起点。下一步是定位它发生在哪里：整段运行、某次负载上升期间，还是某笔具体交易。有监控数据时，对比同一时间窗口能缩小工程师要回答的问题。&lt;/p>
+&lt;p>AI 辅助的摘要更有用，前提是它把&lt;strong>观察到的变化&lt;/strong>与&lt;strong>可能的原因&lt;/strong>分开，并指出下一步要核查什么：在可比条件下重跑一次、复核一个失败的请求，或者在上报时段检查某个依赖。核查拿出证据，解释才站得住。&lt;/p>
+&lt;h2 id="时间收益的评估">时间收益的评估
+&lt;/h2>&lt;p>这些应用减少了准备与报告的工作量，但收益因任务而异。更新一份熟悉的报告，需要改的地方相对少；排查一个不熟悉的脚本失败，可能要来回测好几轮。&lt;/p>
+&lt;p>算时间收益，要把准备输入、审阅回复、纠正错误和校验最终产出都算进去。以上这些工作，&lt;strong>目前没有测出过百分比降幅&lt;/strong>。&lt;/p>
+&lt;p>跟踪可比的任务，才能给收益一个更稳的依据。真正算数的终点，是一份核对过、能用的结果。&lt;/p>
+&lt;h2 id="小结">小结
+&lt;/h2>&lt;p>AI 在性能工程里的实际用途，覆盖移动端剖析、测试脚本、模拟数据、看板与例行报告。两个用 &lt;code>Codex&lt;/code> 开发的项目，把这份工作延伸到了性能测试结果分析工具。可靠的数据、可比的运行、能追到证据的发现，是这些工具站得住的前提。&lt;/p>
+&lt;p>这些例子也划出了工程工作没有覆盖的地方：核对一条路径、对齐总数、执行一次脚本、确认只说了结果相关内容的发布摘要。正是这些人工核查，才把&lt;strong>一条 AI 回复变成团队可用的东西&lt;/strong>。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-4_hu_c1be0d38137071a8.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-4_hu_524edc1fb2252fc0.webp 480w, https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-4_hu_c1be0d38137071a8.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 4｜性能工程的日常：AI 负责辅助，工程师负责验证&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-5_hu_46ce274ddf00d4c8.webp"
+width="1024"
+height="436"
+srcset="https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-5_hu_b90c5099df92aa39.webp 480w, https://chengxiaqiucao.github.io/post/207-n08-performance-team-ai-workflow/04-mmbiz-5_hu_46ce274ddf00d4c8.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="234"
+data-flex-basis="563px"
+>
+&lt;/p></description></item><item><title>AI 模型测试，不是只有准确率</title><link>https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/</link><pubDate>Tue, 15 Dec 2026 23:34:43 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/cover.webp" alt="Featured image of post AI 模型测试，不是只有准确率" />&lt;p>这份清单汇总了公开研究、评分表与监管框架里的验收要求，写给需要为 AI 模型签字、却不是训练者本人的 QA 负责人、工程经理与产品负责人；它同时适用于经典机器学习与生成式模型，差异处单独标注。&lt;/p>
+&lt;p>留出集上的一次准确率，只是验收里十项检查中的一项。&lt;/p>
+&lt;p>一个在美国数百家医院布署的脓毒症预测模型，在厂商自己的数字里表现很好。密歇根大学的研究者在 2021 年的一项独立复核中，用 38,455 份住院记录重做评估，结果模型漏掉了 67% 的脓毒症患者，同时对全部患者的 18% 发出警报，实测判别力只有 0.63。&lt;/p>
+&lt;p>厂商与合作医疗系统此前报告的数字是 0.76 至 0.83。&lt;/p>
+&lt;p>这件事并不离奇。模型被测过，但是用错了数据；而由建造它的一方来测，也只盯了准确率一个招牌指标。&lt;/p>
+&lt;p>其余检查分别要看分数背后的数据、藏在平均值里的群体、模型在压力下的行为，以及上线之后会发生什么。&lt;/p>
+&lt;h2 id="准确率只是第一道门">准确率只是第一道门
+&lt;/h2>&lt;p>已记录在案的 AI 事故还在增加。斯坦福 2026 年 AI Index 统计到 2025 年有 362 起，前一年是 233 起，12 个月增加 55%。&lt;/p>
+&lt;p>谷歌的工程师多年前从内部得出过类似结论。他们的 &lt;code>ML Test Score&lt;/code> 评分表列出 28 项独立的测试与监控要求，模型准确率只占其中一小块。&lt;/p>
+&lt;p>准确率目标通过，只是过了第一道门。下面的检查才把演示品和能摆到客户面前的东西区分开。&lt;/p>
+&lt;h2 id="十项检查">十项检查
+&lt;/h2>&lt;h3 id="1-定义决策和每种错误的代价">1. 定义决策和每种错误的代价
+&lt;/h3>&lt;p>测试在碰任何数据之前就开始了。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>模型的输出驱动哪项决策，由谁来据此行动。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>一次误报的代价是多少，一次漏报的代价是多少。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>当前基线是人工、规则，还是旧模型。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>什么结果会让你拒绝上线。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>脓毒症案例里，漏掉一名患者与误发一次警报，代价完全不同。一个对 18% 的患者发出警报的模型，判断再准也会制造警报疲劳，没有任何单一准确率能装下这种取舍。&lt;/p>
+&lt;p>&lt;strong>在看见结果之前就把发布标准写下来。&lt;/strong> 看到数字之后再定的标准，往往会长得和数字一样。&lt;/p>
+&lt;p>内部没有人独立于构建团队时，外部 AI/ML 测试服务可以在自己的数据上跑这轮验证，并把证据记录下来。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig3_hu_e0fda15a1ce98119.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig3_hu_b1f36b367f324fc.webp 480w, https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig3_hu_e0fda15a1ce98119.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 1｜准确率之外，模型测试还要过数据、独立验证与群体差异三道口&lt;/p>
+&lt;h3 id="2-先审计测试数据再相信任何分数">2. 先审计测试数据，再相信任何分数
+&lt;/h3>&lt;p>测试集就是量具。多数团队从不检查它。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>是否有人工抽查过测试标签里的错误。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>每个样本是否对模型是真正未见的，预处理与特征选择阶段也算。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>有没有特征编码答案，或编码了预测时不会存在的信息。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>测试集是否对应模型将要服务的群体与时间段。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>标签错误很常见。一项 2021 年的 NeurIPS 研究在十个广泛使用的测试集上发现，平均至少 3.3% 的标签有误，ImageNet 验证集至少 6%。标签更正之后，较小的模型可能排到较大模型前面。&lt;/p>
+&lt;p>数据泄漏更普遍。普林斯顿的研究者 Sayash Kapoor 与 Arvind Narayanan 记录了源自 41 篇论文、跨 30 个领域的泄漏错误，共影响 648 篇论文。&lt;/p>
+&lt;p>其中一个案例值得记住。四项知名研究声称复杂模型在预测比拼上胜过逻辑回归，但四项全都存在泄漏；更正之后，复杂模型并不比几十年前的方法实质更好。&lt;/p>
+&lt;p>&lt;strong>即然标签有 3% 的错误，两个模型差 1 个百分点就不算发现。&lt;/strong> 先修量具，再比较候选模型。&lt;/p>
+&lt;h3 id="3-选对指标并与简单基线比较">3. 选对指标，并与简单基线比较
+&lt;/h3>&lt;ul>
+&lt;li>
+&lt;p>指标是否匹配第 1 步的代价：精确率、召回率，或按代价加权的指标，而不是不平衡数据上的原始准确率。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>有没有置信区间，或者至少多次重复运行。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>是否与一个简陋基线和一个简单模型比过。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>提升是否大到对业务有意义，而不只是统计上显著。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>上面的比较案例从两面说明问题。泄漏抬高了复杂模型，只是没人察觉，因为简单基线只被当成走过场。&lt;/p>
+&lt;p>&lt;strong>强而简单的基线是成本最低的测试。&lt;/strong> 一个模型运营成本高出十倍，却只勉强胜出，这时正确的决定可能是上线基线。&lt;/p>
+&lt;h3 id="4-把分数按子群体拆开">4. 把分数按子群体拆开
+&lt;/h3>&lt;p>&lt;strong>平均值会藏住最后上新闻的那些失败。&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>哪些分段重要：人口群体、地区、设备类型、客户层级、语言、稀有类别。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>表现最差的分段是哪个，样本量是否足够让人相信。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>测试集里这些分段的比例是否贴近现实。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>最好与最差分段之间，可接受的最大差距是多少。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>Gender Shades 研究测试了商用性别分类器，深肤色女性的错误率最高到 34.7%，浅肤色男性最高 0.8%。同一篇论文还给出了原因：两个标准基准数据集里，浅肤色比例分别是 79.6% 与 86.2%。&lt;/p>
+&lt;p>报告分数时，把最差切片与平均分并列写出。整体 97%、某一群体 65% 的模型，对那个群体的人并不是 97% 的模型。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig4_hu_f4d8c37af64821ac.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig4_hu_e4619701d2881d50.webp 480w, https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig4_hu_f4d8c37af64821ac.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="427px"
+>
+图 2｜平均值会抹平群体差异：深肤色女性 34.7%，浅肤色男性 0.8%&lt;/p>
+&lt;h3 id="5-测行为不只测输出">5. 测行为，不只测输出
+&lt;/h3>&lt;p>按软件测试的习惯：为模型必须做和绝不能做的事写明确用例。&lt;/p>
+&lt;p>三类行为测试覆盖多数需要：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**最小功能：**模型必须总能答对的简单案例。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**不变性：**不该改变答案的变化，比如一个拼写错误、换一个名字、调换句序。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**方向性预期：**应把答案推向已知方向的变化，比如收入更高会让信用分更高。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>再检查三件事：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>有没有一份书面清单，写明模型必须具备的能力。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>每项能力是否都有上述三类用例。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>用例是否由模型开发者以外的人编写。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>CheckList 方法背后的研究者做过用户研究：采用这套方法的从业者写出的测试约为两倍，找到的 bug 接近三倍。一个负责商用模型的团队此前已被大量测试过，仍用它找到了新的、可行动的 bug。&lt;/p>
+&lt;p>&lt;strong>行为测试经得起重新训练。&lt;/strong> 基准分数在数据变化后含义会变；“客户改名时答案不得翻转”永远成立。&lt;/p>
+&lt;h3 id="6-检查置信度有没有意义">6. 检查置信度有没有意义
+&lt;/h3>&lt;p>很多系统按模型置信度行动：低于阈值转人工，高于阈值自动批准。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>模型说 90% 时，它是否真有约 90% 的时候答对。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>校准有没有在近期、有代表性的数据上测过。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>低置信度有没有明确行为：弃权、升级人工，还是追问。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>对生成式模型，系统在缺少信息时会不会拒绝或标记。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>2017 年一项知名研究显示，现代神经网络常常校准不佳，宣称的置信度与真实准确率对不上。作者把问题与网络深度、宽度这类设计选择联系起来。&lt;/p>
+&lt;p>生成式模型的对应问题是&lt;code>幻觉&lt;/code>。2026 年 AI Index 收录的一项基准里，领先模型的实测幻觉率从 22% 到 94%。&lt;/p>
+&lt;p>&lt;strong>过度自信的模型会击败所有架在它之上的人类在场设计。&lt;/strong> 阈值只有在背后的数字诚实时才管用。&lt;/p>
+&lt;h3 id="7-在别人攻击之前先攻击它">7. 在别人攻击之前先攻击它
+&lt;/h3>&lt;ul>
+&lt;li>
+&lt;p>对噪声、畸形或越界输入表现如何。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>输入远离训练分布时会发生什么。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>微小而蓄意的改动能不能翻转输出。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>训练数据是否可能被外部方篡改。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>基于 LLM 的系统另查，参考 OWASP 的 LLM 应用 Top 10：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>提示注入（&lt;code>prompt injection&lt;/code>），2025 版排第一。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>敏感信息披露。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>下游系统对模型输出的不当处理。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>过度自主（&lt;code>excessive agency&lt;/code>）：模型采取了超出任务需要的动作。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>token、调用或算力消耗没有上限。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>处理客户数据、或能触发动作的系统，这些检查通常并入专门的渗透测试。&lt;/p>
+&lt;p>AI 安全测试大多看的是模型周围的系统。问清楚模型输出被允许触发什么，再测攻击者能否把它引到那里。&lt;/p>
+&lt;h3 id="8-用构建者没见过的数据验证">8. 用构建者没见过的数据验证
+&lt;/h3>&lt;p>内部验证回答的是“它在我们的数据上行不行”，有用的问题换成“在他人的数据上行不行”。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>模型是否在来自不同来源、站点或时间段的数据上评估过。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>这轮评估是否由独立于构建团队的人执行。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>有没有影子阶段或限量上线阶段：只记录预测，不采取行动。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>厂商报告的指标背后，有没有可查阅的研究。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>这正是脓毒症模型跳过的一步。那轮验证的研究者警告存在一份“暗面”：保密、未经同行评审的性能文档，未必反映真实世界的表现。&lt;/p>
+&lt;p>对买来的模型，&lt;strong>把厂商的准确率数字当成待核实的声明&lt;/strong>。签字之前预留时间，在自己的数据上做验证。&lt;/p>
+&lt;h3 id="9-为模型变差做准备">9. 为模型变差做准备
+&lt;/h3>&lt;p>模型在过去的数据上受测，却要在未来的时间里使用。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>生产环境中监控了哪些输入与输出分布。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>多久能知道真实结果，是否持续对照它跟踪表现。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>什么阈值会触发调查、重新训练或回滚。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>有没有经过测试的回滚路径，能退回上一个模型或规则兜底。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>谁为模型值班。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>《Scientific Reports》一项研究在四个行业的 32 个数据集上测试了四类模型，91% 的情况观察到随时间退化。有些模型慢慢下滑，有些长时间表现良好，然后突然失效。&lt;/p>
+&lt;p>2021 年，Zillow 决定关停购房业务，计提 3.044 亿美元的库存减记，原因是买入价高于自己后来估计的转售价。公司称“房价预测的不可预测性远超预期”，并裁掉约 25% 的员工。&lt;/p>
+&lt;p>&lt;strong>突然失效的那种最危险。&lt;/strong> 上季度看起来没问题的模型，本季度并没有保证，&lt;strong>定期评审不能替代监控&lt;/strong>。&lt;/p>
+&lt;h3 id="10-记录测过什么谁签的字">10. 记录测过什么，谁签的字
+&lt;/h3>&lt;ul>
+&lt;li>
+&lt;p>有没有记录写明预期用途、已知限制、没测过的群体。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>测试结果、数据版本与模型版本是否存放在一起。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>有没有具名负责人对生产中的模型负责。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>是否清楚适用哪些法规、何时适用。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>两个框架给出参照点。2023 年 1 月发布的 NIST AI 风险管理框架把工作分为四项职能：治理、映射、度量、管理；生成式 AI 档案在 2024 年 7 月追加，修订仍在进行。&lt;/p>
+&lt;p>欧盟 AI 法案对高风险系统的义务被《数字综合法案》推迟：独立高风险系统从 2027 年 12 月 2 日起适用，不再按原定的 2026 年 8 月。&lt;/p>
+&lt;p>&lt;strong>推迟只改了截止日期，要求没变。&lt;/strong> 准确率、鲁棒性与文档证据要几个月来准备，2027 年才动工的团队会在压力下收集它们。&lt;/p>
+&lt;h2 id="生成式模型多出的三项">生成式模型多出的三项
+&lt;/h2>&lt;p>对生成式模型，以上全部仍然适用，还要再加三点。&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>**非确定性：**同一输入可能产生不同输出，每个用例要跑多次并给出通过率，不是一次裁决。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**开放式输出：**常常没有唯一正确答案，评分需要量规，自动评分器本身也要验证。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>**更大的攻击面：**模型会读取输入里的指令，提示注入排在 OWASP 榜单首位正因如此。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>第五步的行为测试迁移效果尤其好。不变性和方向性检查在聊天机器人上的运行方式与在分类器上的运行方式完全相同。&lt;/p>
+&lt;h2 id="精简版">精简版
+&lt;/h2>&lt;p>如果只有一次会议来决定模型是否就绪时，那么逐项核对这十二个问题。&lt;/p>
+&lt;p>前六项缺一项，就该推迟：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>☐ 它驱动什么决策，每种错误代价多少。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 谁检查过测试标签。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 怎么知道没有测试信息漏进训练。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 测试集像不像下季度的用户。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 它比最简单的基线好多少。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 表现最差的分段分数是多少。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;p>后六项缺一项，就该限制放量：&lt;/p>
+&lt;ul>
+&lt;li>
+&lt;p>☐ 哪些行为绝不能坏，有没有写成测试。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 它的置信度与准确率是否匹配。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 遇到恶意或畸形输入会怎样。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 有没有团队之外的人用外部数据验证过。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 什么信号说明它在退化，怎么回滚。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>☐ 上线之后谁负责。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;h2 id="反复出现的五种错误">反复出现的五种错误
+&lt;/h2>&lt;ul>
+&lt;li>
+&lt;p>把厂商或开发者自己的评估做为测试。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>在没人审计过的测试集上比较模型。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>只报平均值，没有分段拆解。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>带着“第二阶段再做”的监控计划上线。&lt;/p>
+&lt;/li>
+&lt;li>
+&lt;p>项目团队一撤，就没人负责。&lt;/p>
+&lt;/li>
+&lt;/ul>
+&lt;h2 id="成本最低的两项检查">成本最低的两项检查
+&lt;/h2>&lt;p>先做成本最低、抓住问题最多的两项检查：人工审计几百条测试标签，算出表现最差分段的分数。&lt;/p>
+&lt;p>两件事都能在几天内做完，也经常直接改变发布决定。&lt;/p>
+&lt;p>知道怎么测 AI 模型，与其说靠新技巧，不如说是拒绝把数字当成证明：问它从哪来、漏掉了谁、当它已经不再成立时代表什么。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig5_hu_56c25904496e7652.webp"
+width="1024"
+height="436"
+srcset="https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig5_hu_960adfec1e83ed90.webp 480w, https://chengxiaqiucao.github.io/post/201-n04-ai-model-checklist/01-fig5_hu_56c25904496e7652.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="234"
+data-flex-basis="563px"
+>
+&lt;/p></description></item><item><title>发布中，每个缺陷都会耗掉 640 小时的关卡</title><link>https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/</link><pubDate>Mon, 07 Dec 2026 05:19:03 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/cover.webp" alt="Featured image of post 发布中，每个缺陷都会耗掉 640 小时的关卡" />&lt;p>有人接手过一个零售平台的交付，那平台每次上生产前都要跑一道人工 &lt;code>QA&lt;/code> 签字。签字的等待时间中位数是 8 小时，一个季度跑了 160 次。三个月里，光等就往交付里加了 1280 小时。&lt;/p>
+&lt;p>同一个季度，这道关卡抓到了两个缺陷，而它们此前在流水线的任何环节都没被发现过。算下来，每个缺陷耗掉 640 小时的等待。&lt;/p>
+&lt;p>从来没人算过这笔账。粗心并不是原因，那套理解流水线运行方式的框架里，从没有人问过这个问题。这道关卡是 18 个月前一次糟糕发布之后加上的。说它有主人，是有人在执行它；说它没主人，是没有人负责回答这道关卡还值不值得做。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_71f1474c57295e82.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_7955cb1facca3d04.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig1_hu_71f1474c57295e82.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜一道签字关卡，中位等待 8 小时&lt;/p>
+&lt;h2 id="流水线只会长不会缩">流水线只会长，不会缩
+&lt;/h2>&lt;p>流水线里每一环，都是某个讲求实际的人、出于当时站得住脚的理由加上的。通常是出过一次事故：东西坏了，复盘问怎么才能早点发现，于是一条检查被加了进来。这是健康的反射。问题在反方向，从来没有什么东西会触发一次审查并移除某个环节。&lt;/p>
+&lt;p>这种不对称关乎责任，不关乎工程。加一条检查，你能指着一件具体的事作为理由；移除一条，等于你要论证这种缺席是安全的。接下来半年只要出任何问题，你就是那个移掉检查的人。从来没人会因为一道关卡悄悄每次耗 8 小时、什么也没抓到而被追责。&lt;/p>
+&lt;p>于是流水线只会膨胀，时长单调上升。你问一个团队流水线成本多少，得到的是算力数字；你问第七步是干什么的，得到的是一段历史。&lt;/p>
+&lt;p>缺的那块，是逐关卡核算。团队把流水线当成整体来量，这能告诉你慢，却告诉不了你该砍哪一段。更没有把每个关卡和各自抓到的东西对照，而这是唯一能支撑决定的比较。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_ecdae08b4e8dbb34.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_a856b30008643630.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig2_hu_ecdae08b4e8dbb34.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜每个 gate 记假设、成本、边际捕获与抖动&lt;/p>
+&lt;h2 id="关卡台账">关卡台账
+&lt;/h2>&lt;p>关卡，是任何能让变更到不了生产的东西：编译步骤、测试套件、安全扫描、审批、变更单、签字。人工步骤也算，而且通常是最贵的那些。&lt;/p>
+&lt;p>台账一个关卡一行，五个字段。&lt;/p>
+&lt;p>&lt;strong>假设&lt;/strong>：这道关卡要抓的那个具体失败模式，写成一句话。不是&lt;strong>质量&lt;/strong>或&lt;strong>安全&lt;/strong>，而是拦住支付服务契约的破坏性变更。一道说不出假设的关卡无法被评估，实际上这种关卡往往是在一次如今没人记得的事故之后加的。&lt;/p>
+&lt;p>&lt;strong>成本&lt;/strong>：每次变更增加的中位墙钟分钟数，加上算力。要墙钟时间，不是 &lt;code>CPU&lt;/code> 时间。一个变更等人 8 小时，成本就是 8 小时。&lt;/p>
+&lt;p>&lt;strong>边际捕获&lt;/strong>：这段时间里，这道关卡抓到的、更早的关卡没抓过的真实缺陷数。这是干活的字段，也是团队最容易搞错的。&lt;/p>
+&lt;p>&lt;strong>抖动率&lt;/strong>（&lt;code>flake rate&lt;/code>）：因为和被测变更无关的原因而失败的运行占比。&lt;/p>
+&lt;p>&lt;strong>责任人&lt;/strong>：一个会在审查时为这道关卡辩护的具名的人。不是团队，是一个人。&lt;/p>
+&lt;h2 id="为什么看边际捕获而不只是失败次数">为什么看边际捕获，而不只是失败次数
+&lt;/h2>&lt;p>多数团队如果量点什么，量的是关卡失败的频率。这个数字几乎没用，因为失败次数把关卡发现的每个 bug 都算进去，包括那些更便宜、更早的环节已经标出来的。&lt;/p>
+&lt;p>如果你的契约测试（&lt;code>contract testing&lt;/code>）在第 3 分钟抓到一个破坏性的 API 变更，端到端（&lt;code>end-to-end&lt;/code>）套件在第 40 分钟抓到同一个问题，后一个套件不该记一功。那个 bug 已经被拦下了。删掉那套端到端，对那次发布什么都不会改变。&lt;/p>
+&lt;p>边际捕获问的是另一个问题：如果这道关卡不存在，会有什么流到生产。由于这是唯一能支撑留还是不留的问题，实际效果很大：贵的、靠后的关卡，在数原始失败次数时显得很有价值，数边际捕获时就站不住脚，因为这类关卡抓到的大多已经被抓过一遍。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_368013bb3a59a92.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_b7e802ae6f03357.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig3_hu_368013bb3a59a92.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 3｜1280 小时只抓到 2 个 bug，每个 640 小时&lt;/p>
+&lt;h2 id="一张填满的台账">一张填满的台账
+&lt;/h2>&lt;p>那个零售平台一个季度的流水线：约 400 个 &lt;code>PR&lt;/code> 合并，160 次布署到生产。合并前的关卡按 PR 跑，之后的按部署跑。&lt;/p>
+&lt;p>每次捕获耗时是这道关卡一个季度里加的总延迟，除以这道关卡的边际捕获数。各行按每次捕获成本排序，这不是任何人体验流水线的方式，却正是你该决定砍谁的方式。&lt;/p>
+&lt;p>跨度有四个数量级。编译步骤每个捕获的 bug 耗 24 分钟，人工签字耗 640 小时。由于两者躺在同一条流水线里，在有人做出这张表之前，两者都只是“流程”。&lt;/p>
+&lt;h2 id="这张表说明的三件事">这张表说明的三件事
+&lt;/h2>&lt;p>&lt;strong>昂贵的中间段。&lt;/strong> 端到端套件加人工签字，每次部署加在一起超过 8 个半小时，整个季度两者一共抓到 3 个缺陷。金丝雀（&lt;code>canary&lt;/code>）关卡加 12 分钟，抓到 5 个。这个模式值得记进脑子：团队在能买到的最贵的地方购买信心，而最便宜、最诚实的地方没被用够。生产是唯一真正代表生产的环境。带一小片真实流量的金丝雀，能发现带合成数据、配置已经漂移的预发布环境在结构上发现不了的东西。这不是主张“用生产测试代替测试”，而是提醒你：预发布环境只是生产的一个模型，模型要花钱维护，而这里付了两次，一次在基础设施上，一次在每次部署 8 个半小时上。&lt;/p>
+&lt;p>&lt;strong>什么也没抓到的控制。&lt;/strong> 变更顾问委员会（&lt;code>change advisory board&lt;/code>）评审了 160 次部署，抓到 0 个。不是小数，是零。错误的结论是删掉这道控制，它可能为满足审计义务而存在，删了会在下次审计制造真问题。对的结论是：它不是工程控制，不该再按工程控制的方式运行。审计员要的是“变更经过评审和授权”的证据。流水线能自动生成这种证据，一份谁在何时批准了什么的签名记录，而且比开会更强，因为事后无法重构。义务保住了，每次变更中位 19 小时的延迟消失了。&lt;/p>
+&lt;p>&lt;strong>把所有人训练成忽略关卡的那道关卡。&lt;/strong> 端到端套件 11.6% 的运行因为和变更无关的原因失败。一个季度下来大约 19 次假失败，对 1 次真捕获。这个套件变红时，每 20 次结果里有 19 次是噪声。于是工程师重跑，而且他们重跑是对的：一百次里有九十八次重跑就过了。但一道靠重跑到通过才放行的关卡，其实什么也没拦，只是加时间。而且习惯会蔓延：重跑了几周抖动套件之后，“红了就重试”变成反射，被用到单元测试上，而单元测试老实说只有 1.4% 的失败率。一道不可靠的关卡，悄悄降低了这道关卡周围每一道可靠关卡的信誉。&lt;/p>
+&lt;p>这也是为什么设一个固定的抖动阈值是错的。一道关卡值得拿来阻塞，只有当红灯是真问题的概率高于噪声，也就是这道关卡的抖动率必须低于自身的真实失败率。对这个套件（大约 0.6% 的运行才真抓到东西）来说，抖动率得降到 0.6% 以下，一次失败才勉强算个抛硬币。降到 2% 差得远。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_1042c452973cc017.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_b180b4eaffbfd57.webp 480w, https://chengxiaqiucao.github.io/post/189-w09-gate-ledger/10-fig4_hu_1042c452973cc017.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 4｜七种判决里，删除只是其中一种&lt;/p>
+&lt;h2 id="删除不是唯一的判决">删除不是唯一的判决
+&lt;/h2>&lt;p>每道关卡在审查时得到七种判决之一，多数价值来自中间五种，而不是删除。放到那张表上：静态安全分析改成每晚跑；端到端套件砍成冒烟（&lt;code>smoke&lt;/code>）子集；人工签字移除；顾问委员会换成自动生成的变更记录；唯一在规模上抓到东西的金丝雀关卡，扩展到更多服务。注意这五个改动里有四个让流水线更快，却没有移除任何真实的检测能力，因为那些检测本来就不在。&lt;/p>
+&lt;h2 id="四种反对意见">四种反对意见
+&lt;/h2>&lt;p>“不知道一道关卡防住了什么就不能删。”这恰恰是该建台账的理由。一道防住什么说不出、量不出的关卡，之所以留着，只是因为没人找到删它的理由。而且移除是可逆的：一个下午就能恢复一道环节，这比这些团队每天上线的大多数改动都更安全。&lt;/p>
+&lt;p>“审计员要求这么做。”跟审计员确认，别跟机构记忆确认。那个要求几乎总是针对某种属性要有证据，比如变更经过作者以外的人评审。一份自动、签名、不可篡改的记录，比一个人工步骤加审计前一周拍的截图更有说服力。义务留下，满足方式换掉。&lt;/p>
+&lt;p>“移除检查就是制造事故。”可能。所以要先量，砍的时候盯着安全指标。如果变更失败率或恢复时间变差，就把关卡放回去。你实际做的，是用证据替换“哪些关卡在保护你”的信念，而多数流水线里，证据说保护集中在少数几个便宜的早期检查上。&lt;/p>
+&lt;p>“没时间跟踪这些。”多数数据已经在 &lt;code>CI&lt;/code> 的运行历史里。每次运行成本和运行次数是导得出的。抖动率要花点工夫：你得识别同一提交的、没改代码就通过的重跑。边际捕获是人工的部分，诚实的起步办法是，没人跟踪的关卡就把那栏空着。空白本身就是发现：如果没人知道一道关卡到底抓过什么，你已经了解到关于这道关卡的重要事情。&lt;/p>
+&lt;h2 id="怎么在不搞砸的情况下推行">怎么在不搞砸的情况下推行
+&lt;/h2>&lt;p>顺序比速度重要。在能测量之前就砍是鲁莽；在移除浪费之前先加能力，只是让贵的流水线更贵。&lt;/p>
+&lt;p>把每道关卡列出来。关起门两小时，把人工步骤、审批、变更单都算上。团队经常会找到在场的没人能解释的环节，这本身就是第一个结果。&lt;/p>
+&lt;p>给每个关卡一个责任人和一条假设。责任人是会为它辩护的人。写假设这一步，好几道关卡会悄悄露馅，因为没人说得清这道关卡抓的是哪种失败。&lt;/p>
+&lt;p>量一个季度。什么也别改。你要一条基线，而在你同时改动东西时取到的基线不是基线。&lt;/p>
+&lt;p>审查，下判决。从每次捕获成本最高的开始，时间都在那儿。&lt;/p>
+&lt;p>每周盯安全指标。变更失败率和恢复时间。事先约定好各自能变动多少就撤销改动，并把撤销当成发现，而不是失败。&lt;/p>
+&lt;p>每季度重复。连续两次审查什么也没抓到的关卡，就去掉，除非有证据义务要保留。&lt;/p>
+&lt;p>那个测量的季度，正是人想跳过的一段。别跳。即然跳过这一段，第一个反对移除的人就默认赢了争论，因为讨论又退回到意见之争。&lt;/p>
+&lt;h2 id="为什么这件事值得先做">为什么这件事值得先做
+&lt;/h2>&lt;p>背后有个更大的论证：流水线该从业务真正需要的东西推导出来，而不是从别处管用过的做法拼起来。那个论证要花点时间才能讲清。&lt;/p>
+&lt;p>台账不需要这些。它就是一张表，花一个季度填，一个下午处理。这张表把交付工程里最常见的对话，信哪道关卡、恨哪道关卡，换成算术。多数建了台账的团队会发现同一件事：流水线时长里有三分之一以上，待在没有已证明产出的控制里，而最便宜的关卡几乎扛下了所有捕获。&lt;/p>
+&lt;p>不数，你永远不会知道。&lt;/p></description></item></channel></rss>

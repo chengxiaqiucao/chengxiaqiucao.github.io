@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>漏掉的三件事 on 秋草观测台</title><link>https://chengxiaqiucao.github.io/tags/%E6%BC%8F%E6%8E%89%E7%9A%84%E4%B8%89%E4%BB%B6%E4%BA%8B/</link><description>Recent content in 漏掉的三件事 on 秋草观测台</description><generator>Hugo -- gohugo.io</generator><language>zh-cn</language><copyright>|by 城下秋草（公众号：秋草说测试）</copyright><lastBuildDate>Sat, 05 Dec 2026 22:12:24 +0800</lastBuildDate><atom:link href="https://chengxiaqiucao.github.io/tags/%E6%BC%8F%E6%8E%89%E7%9A%84%E4%B8%89%E4%BB%B6%E4%BA%8B/index.xml" rel="self" type="application/rss+xml"/><item><title>AI 起草的测试清单，漏掉的三件事</title><link>https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/</link><pubDate>Sat, 05 Dec 2026 22:12:24 +0800</pubDate><guid>https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/</guid><description>&lt;img src="https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/cover.webp" alt="Featured image of post AI 起草的测试清单，漏掉的三件事" />&lt;p>先手工测了一家开放银行的 API 沙箱，再问了一个简单问题：如果让 AI 照着公开文档起草测试，能覆盖到手工发现的多少？这是个很小的实验，一次提示、一次回答，先说明这个实验证明不了什么大道理。&lt;/p>
+&lt;h2 id="手工跑出来发现了什么">手工跑出来发现了什么
+&lt;/h2>&lt;p>手工发现的结论写在一个测试仓库的 &lt;code>README&lt;/code> 里，其中三条与这次对照有关：&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>OAuth&lt;/code> 授权码是一次性的，几分钟内过期。&lt;/li>
+&lt;li>无效的账户 ID 返回 401 而不是 404，但只在访问令牌也无效或过期时才这样。&lt;/li>
+&lt;li>模拟银行的登陆页和授权同意页，需要真实浏览器会话和人的交互。&lt;/li>
+&lt;/ul>
+&lt;h2 id="怎么问的-ai">怎么问的 AI
+&lt;/h2>&lt;p>新开一个空对话，用某个免费版助手，照公开文档为一套用 &lt;code>OAuth2&lt;/code> 的银行数据 API 起草大约 15 个测试用例。每个用例要三样东西：请求、预期结果，以及这个预期来自文档的哪里。手工发现一个字都没告诉助手。&lt;/p>
+&lt;p>助手回了 15 个用例，覆盖授权、令牌交换与刷新、账户和交易，外加限流、日期边界、&lt;code>scope&lt;/code> 组合、访问令牌过期这几条额外考虑。结构干净，要求每个用例带文档出处，很容易看出每条预期从哪来。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig1_hu_472e0078d79c6acf.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig1_hu_e0c0a37dcc8a8e77.webp 480w, https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig1_hu_472e0078d79c6acf.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 1｜把手工发现和 AI 清单摆成两列逐条看&lt;/p>
+&lt;h2 id="一条一条对">一条一条对
+&lt;/h2>&lt;p>第一条，一次性码：抓住了；几分钟内过期：没抓住。用例 &lt;code>TC06&lt;/code> 复用一个授权码，预期第二次交换失败，这和手工发现一致。助手还补了一句，说这是 &lt;code>OAuth2&lt;/code> 的安全预期，而不是公开文档里写明的响应。这个补充说得对。对预期结果的来源这么诚实，正是测试用例里想看到的。&lt;/p>
+&lt;p>由于清单里只提到访问令牌的一小时有效期，没有任何一条测“已经过期的授权码”。那是另一回事。&lt;/p>
+&lt;p>第二条，401 和 404：各测了一半，组合没测。用例 &lt;code>TC10&lt;/code> 用有效令牌发无效账户 ID，预期 404；用例 &lt;code>TC11&lt;/code> 用无效或缺失令牌，预期 401。单看各自都合理。&lt;/p>
+&lt;p>由于两个条件被拆成两条用例，两者叠加的情况落了空：无效 ID 加无效令牌，正是这里看到意外的 401。没有重跑 TC10 去确认沙箱实际返回什么，所以不能说那条用例会失败。重点是缺口本身。两个条件分别测了，交互没测。&lt;/p>
+&lt;p>第三条，人工同意那一步：提到了，但没标出来。清单说用户会选银行、授予同意，银行授权后要检查重定向。可清单没说这对测试套件意味着什么：由于这些步骤需要真实浏览器会话和人，没法简单写成 &lt;code>Postman&lt;/code> 集合里的脚本。手工那边，这算最实用的发现之一。助手的清单读起来，像是整个流程都能自动化。&lt;/p>
+&lt;h2 id="ai-有手工发现没有的">AI 有、手工发现没有的
+&lt;/h2>&lt;p>助手的清单里有几条不在手工发现列表里：&lt;code>scope&lt;/code> 强制（令牌缺正确 scope）、异步交易获取、日期范围边界、限流。由于这几条来自公开文档而不是跑出来的现象，值得拿去核对、布署到自己的套件里。&lt;/p>
+&lt;h2 id="从中学到什么">从中学到什么
+&lt;/h2>&lt;p>就这一次运行而言，助手在“从文档契约直接推出来的用例”上做得好，在“只有跑起来才显形的行为”上做得差：东西实际上能维持多久（几分钟就过期的授权码）、两个失败条件重叠时发生什么（无效 ID 加无效令牌）、哪些步骤必须人来做（银行的登录和同意页，没法用脚本抹掉）。&lt;/p>
+&lt;p>这正是评审该去盯的那类缺口：每一份 AI 起草的清单，都该问一句，哪些行为来自文档，哪些只能来自把系统跑起来。&lt;/p>
+&lt;p>&lt;img src="https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig2_hu_32420434fe45059a.webp"
+width="1024"
+height="576"
+srcset="https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig2_hu_9efaef71bd059da2.webp 480w, https://chengxiaqiucao.github.io/post/187-w05-ai-testlist-vs-sandbox/09-fig2_hu_32420434fe45059a.webp 1024w"
+loading="lazy"
+class="gallery-image"
+data-flex-grow="177"
+data-flex-basis="426px"
+>
+图 2｜单次提示、单一模型，结论有边界&lt;/p>
+&lt;h2 id="小心不去宣称的">小心不去宣称的
+&lt;/h2>&lt;p>即然只是一次提示、一次回答，来自某个免费版助手、某一天，换个提示、换个模型，或者同一模型换一天，都可能给出别的清单。手工发现就是 &lt;code>README&lt;/code> 里那些，拿笔记做对照，而那份笔记并不是沙箱行为的完整清单。&lt;/p>
+&lt;p>所以结论不是“AI 会漏东西”。结论小得多：这份助手起草的清单覆盖了文档里的行为，漏掉了跑 API 发现的三件事；这个对照是个有用的办法，能让人看清手工测试到底多加了什么。&lt;/p></description></item></channel></rss>
